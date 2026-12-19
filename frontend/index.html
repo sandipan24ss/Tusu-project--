@@ -272,8 +272,20 @@ document.querySelectorAll('.langSel').forEach((s) => s.addEventListener('change'
 /* ---------- login ---------- */
 const authError = (e) => ($('authErr').textContent = e && e.code === 'auth/weak-password' ? 'Password: at least 6 characters.' : t('authErr'));
 const creds = () => [auth, $('email').value.trim(), $('password').value];
-$('loginBtn').onclick = () => signInWithEmailAndPassword(...creds()).catch(authError);
-$('signupBtn').onclick = () => createUserWithEmailAndPassword(...creds()).catch(authError);
+const validAuthForm = () => {
+  $('authErr').textContent = '';
+  return $('authForm').reportValidity();
+};
+$('authForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (validAuthForm()) signInWithEmailAndPassword(...creds()).catch(authError);
+});
+$('loginBtn').onclick = () => {
+  if (validAuthForm()) signInWithEmailAndPassword(...creds()).catch(authError);
+};
+$('signupBtn').onclick = () => {
+  if (validAuthForm()) createUserWithEmailAndPassword(...creds()).catch(authError);
+};
 
 onAuthStateChanged(auth, async (u) => {
   user = u;
