@@ -184,11 +184,11 @@ const T = {
     mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
 };
 
-const MAX_CHATS = 50;
+const MAX_TURNS_PER_CHAT = 50;
 const $ = (id) => document.getElementById(id);
 const fb = initializeApp(CFG.FIREBASE);
 const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
-let user = null, chatId = null, listening = false, busy = false;
+let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = false;
 const history = [];
 let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
 const t = (k) => T[lang][k];
@@ -242,10 +242,6 @@ async function ensureChat(title) {
   if (chatId) return chatId; // Existing chat restored from Realtime Database.
 
   const ownerUid = user.uid;
-  const existing = await get(query(dbRef(db, `users/${ownerUid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
-  if (existing.exists() && Object.keys(existing.val()).length >= MAX_CHATS) {
-    throw new Error(`You have reached the limit of ${MAX_CHATS} saved chats. Delete an old chat from History before starting another.`);
-  }
   const chatRef = push(dbRef(db, `users/${ownerUid}/chats`));
   const id = chatRef.key;
   chatId = id;
@@ -301,16 +297,26 @@ async function persistSafely(message) {
 }
 
 async function say(role, text) {
+  if (role === 'user' && chatTurnCount >= MAX_TURNS_PER_CHAT) {
+    newChat();
+    addMsg('bot', `The previous conversation reached ${MAX_TURNS_PER_CHAT} messages and was saved in Chat History. A new conversation has started.`);
+  }
   const el = addMsg(role, text);
   remember(role === 'user' ? 'user' : 'assistant', text);
-  await persistSafely({ role, kind: 'text', text });
+  const saved = await persistSafely({ role, kind: 'text', text });
+  if (saved && role === 'user') chatTurnCount++;
   return el;
 }
 
 async function botDone(el, text) {
   el.textContent = text;
   remember('assistant', text);
-  await persistSafely({ role: 'bot', kind: 'text', text });
+  const finishedChatId = chatId;
+  const saved = await persistSafely({ role: 'bot', kind: 'text', text });
+  if (saved && chatId === finishedChatId && chatTurnCount >= MAX_TURNS_PER_CHAT) {
+    newChat();
+    addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} messages and has been saved in Chat History. A new conversation is ready.`);
+  }
 }
 const fail = (m) => addMsg('err', m);
 
@@ -328,6 +334,7 @@ function fileBubble(kind, name, url) {
 function newChat() {
   chatId = null;
   chatReady = null;
+  chatTurnCount = 0;
   history.length = 0;
   chat.innerHTML = '';
   addMsg('bot', t('hello'));
@@ -336,18 +343,7 @@ function newChat() {
 
 async function beginNewChat() {
   if (!user) return;
-  try {
-    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
-    const count = snap.exists() ? Object.keys(snap.val()).length : 0;
-    if (count >= MAX_CHATS) {
-      showView('history');
-      fail(`You have reached the limit of ${MAX_CHATS} saved chats. Delete an old chat from the list to create a new one.`);
-      return;
-    }
-    newChat();
-  } catch (e) {
-    fail(`Could not check your saved-chat limit. (${e.code || e.message || 'Database error'})`);
-  }
+  newChat();
 }
 
 async function openChat(id) {
@@ -361,6 +357,7 @@ async function openChat(id) {
     const messages = snap.exists()
       ? Object.values(snap.val()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
       : [];
+    chatTurnCount = messages.filter(m => m.role === 'user' && m.kind === 'text').length;
     messages.forEach((m) => {
       if (m.kind === 'image' || m.kind === 'file') {
         addMsg('user', fileBubble(m.kind, m.name, m.url));
@@ -418,11 +415,11 @@ async function deleteChat(id) {
 async function loadHistory() {
   const box = $('hist'); box.innerHTML = '';
   try {
-    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
+    const snap = await get(dbRef(db, `users/${user.uid}/chats`));
     const count = snap.exists() ? Object.keys(snap.val()).length : 0;
     const head = document.createElement('div'); head.className = 'history-head';
     const title = document.createElement('strong'); title.textContent = 'Your chats';
-    const total = document.createElement('small'); total.textContent = `${count}/${MAX_CHATS} saved chats`;
+    const total = document.createElement('small'); total.textContent = `${count} saved conversations`;
     head.append(title, total); box.appendChild(head);
     if (!count) {
       const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = t('none'); box.appendChild(empty); return;
