@@ -88,7 +88,7 @@
   .nav{flex:none;margin:0 0 max(8px,env(safe-area-inset-bottom));padding:6px;border:1px solid rgba(31,70,90,.06);border-radius:22px;background:rgba(255,255,255,.96);box-shadow:0 8px 26px rgba(31,70,90,.12);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;z-index:2}
   .nav button{min-width:0;min-height:54px;padding:5px 2px;border:0;border-radius:16px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600}
   .nav svg{width:21px;height:21px}.nav .on{background:var(--tint);color:var(--td);font-weight:800}
-  .hist{gap:10px}.history-head{padding:4px 2px 10px}.hitem{min-height:68px;display:flex;flex-direction:column;justify-content:center;gap:3px}.delete-chat{min-height:68px}
+  .profile-panel{flex:1;min-height:0;overflow:auto;padding:18px;border-radius:22px;background:#fff;box-shadow:var(--sh)}.profile-panel h2{margin:0 0 16px}.profile-line{padding:13px 0;border-bottom:1px solid #edf1f3}.profile-line small{display:block;color:var(--muted);font-size:12px}.profile-line strong{display:block;overflow-wrap:anywhere}.profile-logout{width:100%;margin-top:22px;background:#fff0ed;color:#a52e1a;border:1px solid #f4c9c1}.hist{gap:10px}.history-head{padding:4px 2px 10px}.hitem{min-height:68px;display:flex;flex-direction:column;justify-content:center;gap:3px}.delete-chat{min-height:68px}
   @media(max-width:380px){.app{padding-left:10px;padding-right:10px}.voice-area{gap:9px;padding:11px}.mic-wrap{width:62px;height:62px}.mic{width:48px;height:48px}.pause{padding:0 10px;font-size:12px}.msg{max-width:92%}.sb{width:36px;height:40px}.row{gap:4px}}
   @media(min-width:700px){.app{height:min(100dvh,900px);margin:12px auto;border-radius:28px;box-shadow:0 14px 50px rgba(31,70,90,.12);overflow:hidden}.nav{margin-bottom:12px}}
   .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
@@ -139,15 +139,16 @@
 
   <section class="chat" id="chat" role="log" aria-live="polite"></section>
   <section class="hist" id="hist" hidden></section>
+  <section class="profile-panel" id="profile" hidden><h2>Profile settings</h2><div class="profile-line"><small>Name</small><strong id="profileName">—</strong></div><div class="profile-line"><small>Email</small><strong id="profileEmail">—</strong></div><button class="btn profile-logout" id="logoutButton" type="button">Log out</button></section>
 
   <section class="composer" id="composer">
     <form class="row" id="form">
       <button class="sb coral" type="button" id="cameraButton" aria-label="Camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-      <button class="sb sky" type="button" id="uploadButton" aria-label="Upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
+      <button class="sb sky" type="button" id="uploadButton" aria-label="Choose picture from gallery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg></button><button class="sb sky" type="button" id="documentButton" aria-label="Upload document"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></button>
       <input id="msgInput" type="text" data-ph="ph" autocomplete="off" aria-label="Message">
       <button class="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
     </form>
-    <input class="sr" type="file" id="fileInput" accept="image/*,.pdf,.txt,.docx" tabindex="-1">
+    <input class="sr" type="file" id="imageInput" accept="image/*" tabindex="-1"><input class="sr" type="file" id="fileInput" accept=".pdf,.txt,.docx" tabindex="-1">
     <input class="sr" type="file" id="cameraInput" accept="image/*" capture="environment" tabindex="-1">
   </section>
 
@@ -155,7 +156,7 @@
     <button data-view="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span data-i="home"></span></button>
     <button data-view="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg><span data-i="hist"></span></button>
     <button data-view="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span data-i="newc"></span></button>
-    <button data-view="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg><span data-i="out"></span></button>
+    <button data-view="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-i="profile"></span></button>
   </nav>
 </main>
 
@@ -194,7 +195,7 @@ const T = {
     listening:'Listening', recording:'Recording your voice…', processing:'Sending for transcription…', responding:'Tusu is thinking…', speaking:'Speaking…', off:'Mic is off', speak:'Just speak naturally.', tap:'Tap the mic to start.', pause:'Pause', start:'Start',
     ph:'Type your message', hello:'Hi! Tap the mic and speak, type a message, or add a picture or document.', think:'Thinking…', work:'Working on it…', hear:'Listening to what you said…',
     desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'How can I help you with this image?', docr:'Your document is ready. What would you like me to do with it?', doing:'Okay, I’m working on that now.', askImage:'Ask a question',
-    home:'Home', hist:'History', newc:'New chat', out:'Sign out', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
+    home:'Home', hist:'History', newc:'New chat', out:'Sign out', profile:'Profile', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
     voiceTitle:'Let’s set up voice', voiceExplain:'Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.', enableVoice:'Enable microphone', textInstead:'Continue with text', mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
   bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন',
     listening:'শুনছি', recording:'আপনার কথা রেকর্ড হচ্ছে…', processing:'কথা শনাক্ত করতে পাঠানো হচ্ছে…', responding:'Tusu ভাবছে…', speaking:'উত্তর বলছে…', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
@@ -218,19 +219,20 @@ let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = fal
 let autoSpeak = localStorage.getItem('autoSpeak') !== 'false';
 let voiceState = 'idle';
 const history = [];
-let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
-const t = (k) => T[lang][k];
+let lang = localStorage.getItem('responseLang') || localStorage.getItem('lang') || 'en'; if (!T[lang]) lang = 'en';
+const t = (k) => T.en[k] || k;
 
-/* ---------- language ---------- */
+/* ---------- response language only ---------- */
 function applyLang() {
-  document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i]').forEach((e) => (e.textContent = t(e.dataset.i)));
-  document.querySelectorAll('[data-ph]').forEach((e) => (e.placeholder = t(e.dataset.ph)));
+  document.documentElement.lang = 'en';
   document.querySelectorAll('.langSel').forEach((s) => (s.value = lang));
   voiceUi();
 }
 document.querySelectorAll('.langSel').forEach((s) => s.addEventListener('change', () => {
-  lang = s.value; localStorage.setItem('lang', lang); applyLang();   // AI replies + ElevenLabs follow `lang` on the next request
+  lang = T[s.value] ? s.value : 'en';
+  localStorage.setItem('responseLang', lang);
+  localStorage.setItem('lang', lang);
+  applyLang();
 }));
 
 /* ---------- login ---------- */
@@ -243,6 +245,8 @@ onAuthStateChanged(auth, async (u) => {
   user = u;
   $('auth').hidden = !!u; $('app').hidden = !u;
   if (u) {
+    $('profileName').textContent = u.displayName || (u.email ? u.email.split('@')[0] : 'Not set');
+    $('profileEmail').textContent = u.email || 'Not available';
     await restoreLatestChat();
     if (localStorage.getItem('voicePermissionGranted') === 'true') setListening(true);
     else if (localStorage.getItem('voicePermissionDismissed') !== 'true') $('voicePermission').hidden = false;
@@ -498,17 +502,18 @@ async function loadHistory() {
 }
 
 function showView(v) {
-  const h = v === 'history';
-  chat.hidden = h; $('hist').hidden = !h; $('composer').hidden = h;
-  $('voiceArea').hidden = h;
-  if (h && listening) setListening(false);
-  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === (h ? 'history' : 'home')));
+  const h = v === 'history', p = v === 'profile';
+  chat.hidden = h || p; $('hist').hidden = !h; $('profile').hidden = !p;
+  $('composer').hidden = h || p; $('voiceArea').hidden = h || p;
+  if ((h || p) && listening) setListening(false);
+  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === (h ? 'history' : p ? 'profile' : 'home')));
   if (h) loadHistory();
 }
 document.querySelectorAll('.nav button').forEach((b) => b.addEventListener('click', () => {
   const v = b.dataset.view;
-  if (v === 'new') beginNewChat(); else if (v === 'out') signOut(auth); else showView(v);
+  if (v === 'new') beginNewChat(); else showView(v);
 }));
+$('logoutButton').onclick = () => signOut(auth);
 
 /* ---------- talking to the backend ---------- */
 async function api(path, opts = {}) {
@@ -558,14 +563,15 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0;
-function stopSpeaking() { token++; if (curAudio) { curAudio.pause(); curAudio = null; } speechSynthesis.cancel(); }
+let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve();
+function stopSpeaking() { token++; if (activeSpeechCancel) activeSpeechCancel(); if (curAudio) { curAudio.pause(); curAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 function play(blob, text) {
   return new Promise((done) => {
     if (blob) {
       const url = URL.createObjectURL(blob), a = (curAudio = new Audio(url));
       let finished = false;
-      const finish = () => { if (finished) return; finished = true; URL.revokeObjectURL(url); done(); };
+      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; URL.revokeObjectURL(url); done(); };
+      activeSpeechCancel = finish;
       const fallback = () => {
         if (finished) return;
         try { a.pause(); } catch (_) {}
@@ -580,7 +586,13 @@ function play(blob, text) {
     else done();
   });
 }
-async function speak(text) {
+function speak(text) {
+  const task = () => speakNow(text);
+  const queued = speechQueue.then(task, task);
+  speechQueue = queued.catch(() => {});
+  return queued;
+}
+async function speakNow(text) {
   const my = ++token; busy = true;
   const clean = text.replace(/[#*_`|>]/g, ' ').replace(/\s+/g, ' ').trim();
   const parts = []; let cur = '';
@@ -816,7 +828,8 @@ $('micButton').onclick = $('pauseButton').onclick = () => setListening(!listenin
 
 /* ---------- pictures and documents ---------- */
 $('cameraButton').onclick = () => $('cameraInput').click();
-$('uploadButton').onclick = () => $('fileInput').click();
+$('uploadButton').onclick = () => $('imageInput').click();
+$('documentButton').onclick = () => $('fileInput').click();
 
 async function shrink(file) {
   try {
@@ -902,6 +915,7 @@ function picked(file) {
   }
   reply.appendChild(chips); addMsg('bot', reply);
 }
+$('imageInput').onchange = (e) => { picked(e.target.files[0]); e.target.value = ''; };
 $('fileInput').onchange = (e) => { picked(e.target.files[0]); e.target.value = ''; };
 $('cameraInput').onchange = (e) => { picked(e.target.files[0]); e.target.value = ''; };
 
