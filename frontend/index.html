@@ -14,7 +14,7 @@
 <style>
   :root{--bg:#f2f7f8;--card:#fff;--ink:#16232f;--muted:#5b6b78;--teal:#12a594;--td:#0b7f72;--tint:#dff5f1;--sh:0 6px 20px rgba(31,70,90,.09)}
   *{box-sizing:border-box}[hidden]{display:none!important}
-  html,body{height:100%}
+  html,body{height:100%;max-width:100%;overflow-x:hidden}
   body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans","Noto Sans Bengali","Noto Sans Devanagari",system-ui,sans-serif}
   button,input,select{font:inherit;color:inherit}button{cursor:pointer}
   :focus-visible{outline:3px solid #f5a623;outline-offset:2px}
@@ -35,7 +35,7 @@
   .speak-toggle[aria-pressed=true]{background:var(--tint);border-color:#a8ded5;color:var(--td)}
   .speak-toggle:active{transform:scale(.97)}
 
-  .auth{position:relative;width:min(100%,460px);min-height:100dvh;margin:0 auto;padding:clamp(20px,5vh,48px) 22px;display:flex;flex-direction:column;justify-content:center;gap:15px;isolation:isolate}
+  .auth{position:relative;width:100%;max-width:520px;min-height:100svh;margin:0 auto;padding:clamp(20px,5vh,48px) 0;display:flex;flex-direction:column;justify-content:center;gap:15px;isolation:isolate;overflow-x:clip}
   .auth::before,.auth::after{content:"";position:absolute;z-index:-1;border-radius:50%;pointer-events:none}
   .auth::before{width:240px;height:240px;top:8%;right:-105px;background:radial-gradient(circle,rgba(18,165,148,.14),transparent 70%)}
   .auth::after{width:210px;height:210px;bottom:5%;left:-105px;background:radial-gradient(circle,rgba(74,157,218,.12),transparent 70%)}
@@ -48,10 +48,12 @@
   .auth-kicker::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--teal)}
   .auth .auth-intro h1{margin:0;font-size:clamp(30px,8vw,38px);line-height:1.13;letter-spacing:-1.4px;font-weight:800}
   .auth-subtitle{max-width:340px;margin:10px 0 0;color:var(--muted);font-size:14px;line-height:1.65}
-  .auth-form{display:grid;gap:10px;margin-top:8px}
+  .auth-form{display:grid;gap:10px;margin-top:8px;width:100%}
+  .auth-form>div{width:100%}
   .auth-label{display:block;margin:2px 0 6px 2px;color:#435563;font-size:12px;font-weight:800}
-  .auth-input-wrap{position:relative}
-  .auth-input-wrap .field{height:56px;padding:0 16px;border:1px solid #e3ecee;border-radius:15px;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(31,70,90,.045);font-size:15px;transition:border-color .18s,box-shadow .18s}
+  .auth-input-wrap{position:relative;width:min(80vw,460px);margin:0 auto}
+  .auth-label{width:min(80vw,460px);margin-left:auto;margin-right:auto}
+  .auth-input-wrap .field{display:block;width:100%;height:56px;padding:0 16px;border:1px solid #e3ecee;border-radius:15px;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(31,70,90,.045);font-size:15px;transition:border-color .18s,box-shadow .18s}
   .auth-input-wrap .field:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 4px rgba(18,165,148,.12)}
   .auth .btn{width:100%;min-height:54px;border:0;border-radius:15px;font-weight:800;background:linear-gradient(135deg,#12a594,#0b8f82);color:#fff;box-shadow:0 9px 20px rgba(18,165,148,.2);transition:transform .15s,box-shadow .15s}
   .auth .btn:active{transform:translateY(1px) scale(.99);box-shadow:0 4px 10px rgba(18,165,148,.16)}
@@ -84,8 +86,8 @@
   .msg.bot{align-self:flex-start;background:var(--card);box-shadow:var(--sh);border-bottom-left-radius:6px}
   .msg.user{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:6px}
   .msg.err{align-self:flex-start;background:#ffe6df;color:#8a2a14;border-bottom-left-radius:6px}
-  .msg-speech-controls{display:flex;justify-content:flex-start;margin-top:9px}
-  .msg-stop{min-height:32px;padding:0 12px;border:1px solid #a8ded5;border-radius:999px;background:var(--tint);color:var(--td);font-size:12px;font-weight:800}
+  .msg-speech-controls{position:relative;z-index:3;display:flex;justify-content:flex-start;align-items:center;margin-top:12px;width:100%;min-height:38px;visibility:visible;opacity:1}
+  .msg-stop{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 16px;border:1px solid #8bcfc3;border-radius:999px;background:#dff5f1;color:#075f55;font-size:13px;font-weight:800;box-shadow:0 2px 8px rgba(11,127,114,.12)}
   .msg-stop:active{transform:scale(.97)}
   .msg img{display:block;max-width:100%;max-height:180px;border-radius:12px}
   .fchip{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:inherit}
@@ -612,10 +614,12 @@ async function synth(text) {
 let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
 function removeSpeechControls() {
   document.querySelectorAll('.msg-speech-controls').forEach((node) => node.remove());
+  document.querySelectorAll('.msg[data-speaking="true"]').forEach((node) => node.removeAttribute('data-speaking'));
 }
 function addSpeechControl(messageEl) {
   removeSpeechControls();
-  if (!messageEl) return;
+  if (!messageEl || !messageEl.isConnected) return;
+  messageEl.dataset.speaking = 'true';
   const controls = document.createElement('div');
   controls.className = 'msg-speech-controls';
   const button = document.createElement('button');
@@ -623,10 +627,10 @@ function addSpeechControl(messageEl) {
   button.className = 'msg-stop';
   button.textContent = 'Stop audio';
   button.setAttribute('aria-label', 'Stop reading this message');
+  button.setAttribute('title', 'Stop audio playback');
   button.onclick = stopCurrentSpeech;
   controls.appendChild(button);
   messageEl.appendChild(controls);
-  chat.scrollTop = chat.scrollHeight;
 }
 function stopCurrentSpeech() {
   token++;
@@ -682,19 +686,31 @@ function speak(text, messageEl = null) {
   return queued;
 }
 async function speakNow(text, messageEl = null) {
-  const my = ++token; busy = true;
+  const my = ++token;
+  busy = true;
   addSpeechControl(messageEl);
-  const clean = text.replace(/[#*_\x60|>]/g, ' ').replace(/\s+/g, ' ').trim();
-  const parts = []; let cur = '';
-  for (const s of clean.match(/[^.!?।]+[.!?।]*/g) || [clean]) { if (cur && (cur + s).length > 600) { parts.push(cur); cur = ''; } cur += s; }
-  if (cur) parts.push(cur);
-  for (const p of parts.slice(0, 10)) {
-    if (my !== token) return;
-    const audio = await synth(p);
-    if (my !== token) return;
-    await play(audio, p);
+  try {
+    const clean = text.replace(/[#*_\x60|>]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const parts = [];
+    let cur = '';
+    for (const sentence of clean.match(/[^.!?।]+[.!?।]*/g) || [clean]) {
+      if (cur && (cur + sentence).length > 600) { parts.push(cur); cur = ''; }
+      cur += sentence;
+    }
+    if (cur) parts.push(cur);
+    for (const part of parts.slice(0, 10)) {
+      if (my !== token) return;
+      const audio = await synth(part);
+      if (my !== token) return;
+      await play(audio, part);
+    }
+  } finally {
+    if (my === token) {
+      busy = false;
+      removeSpeechControls();
+    }
   }
-  if (my === token) { busy = false; removeSpeechControls(); }
 }
 
 /* ---------- microphone: browser sentence recognition, with ElevenLabs fallback ---------- */
