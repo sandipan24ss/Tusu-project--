@@ -64,6 +64,9 @@
   .msg.bot{align-self:flex-start;background:var(--card);box-shadow:var(--sh);border-bottom-left-radius:6px}
   .msg.user{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:6px}
   .msg.err{align-self:flex-start;background:#ffe6df;color:#8a2a14;border-bottom-left-radius:6px}
+  .msg-speech-controls{display:flex;justify-content:flex-start;margin-top:9px}
+  .msg-stop{min-height:32px;padding:0 12px;border:1px solid #a8ded5;border-radius:999px;background:var(--tint);color:var(--td);font-size:12px;font-weight:800}
+  .msg-stop:active{transform:scale(.97)}
   .msg img{display:block;max-width:100%;max-height:180px;border-radius:12px}
   .fchip{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:inherit}
   .fchip svg{width:22px;height:22px;flex:none}
@@ -349,7 +352,7 @@ async function botDone(el, text, allowAutoSpeak = true) {
   remember('assistant', text);
   const finishedChatId = chatId;
   const saved = await persistSafely({ role: 'bot', kind: 'text', text });
-  if (allowAutoSpeak && autoSpeak) void speak(text);
+  if (allowAutoSpeak && autoSpeak) void speak(text, el);
   if (saved && chatId === finishedChatId && chatTurnCount >= MAX_TURNS_PER_CHAT) {
     newChat();
     addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} user messages and has been saved in Chat History. A new conversation is ready.`);
@@ -565,14 +568,43 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0;
-function stopSpeaking() { speechGeneration++; token++; busy = false; if (activeSpeechCancel) activeSpeechCancel(); if (curAudio) { curAudio.pause(); curAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
+function removeSpeechControls() {
+  document.querySelectorAll('.msg-speech-controls').forEach((node) => node.remove());
+}
+function addSpeechControl(messageEl) {
+  removeSpeechControls();
+  if (!messageEl) return;
+  const controls = document.createElement('div');
+  controls.className = 'msg-speech-controls';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'msg-stop';
+  button.textContent = 'Stop audio';
+  button.setAttribute('aria-label', 'Stop reading this message');
+  button.onclick = stopCurrentSpeech;
+  controls.appendChild(button);
+  messageEl.appendChild(controls);
+  chat.scrollTop = chat.scrollHeight;
+}
+function stopCurrentSpeech() {
+  token++;
+  if (activeSpeechCancel) activeSpeechCancel();
+  if (curAudio) { curAudio.pause(); curAudio = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  removeSpeechControls();
+  busy = false;
+}
+function stopSpeaking() {
+  speechGeneration++;
+  stopCurrentSpeech();
+}
 function play(blob, text) {
   return new Promise((done) => {
     if (blob) {
       const url = URL.createObjectURL(blob), a = (curAudio = new Audio(url));
       let finished = false;
-      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; URL.revokeObjectURL(url); done(); };
+      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; if (curAudio === a) curAudio = null; URL.revokeObjectURL(url); done(); };
       activeSpeechCancel = finish;
       const fallback = () => {
         if (finished) return;
@@ -593,26 +625,143 @@ function play(blob, text) {
     } else done();
   });
 }
-function speak(text) {
+function speak(text, messageEl = null) {
   const generation = speechGeneration;
-  const task = () => generation === speechGeneration ? speakNow(text) : Promise.resolve();
+  pendingSpeechCount++;
+  const task = async () => {
+    try {
+      if (generation === speechGeneration) await speakNow(text, messageEl);
+    } finally {
+      pendingSpeechCount = Math.max(0, pendingSpeechCount - 1);
+      if (!pendingSpeechCount && recognitionMode && listening && !busy) scheduleRecognitionRestart();
+    }
+  };
   const queued = speechQueue.then(task, task);
   speechQueue = queued.catch(() => {});
   return queued;
 }
-async function speakNow(text) {
+async function speakNow(text, messageEl = null) {
   const my = ++token; busy = true;
-  const clean = text.replace(/[#*_`|>]/g, ' ').replace(/\s+/g, ' ').trim();
+  addSpeechControl(messageEl);
+  const clean = text.replace(/[#*_\x60|>]/g, ' ').replace(/\s+/g, ' ').trim();
   const parts = []; let cur = '';
   for (const s of clean.match(/[^.!?।]+[.!?।]*/g) || [clean]) { if (cur && (cur + s).length > 600) { parts.push(cur); cur = ''; } cur += s; }
   if (cur) parts.push(cur);
-  for (const p of parts.slice(0, 10)) { if (my !== token) return; await play(await synth(p), p); }
-  if (my === token) busy = false;
+  for (const p of parts.slice(0, 10)) {
+    if (my !== token) return;
+    const audio = await synth(p);
+    if (my !== token) return;
+    await play(audio, p);
+  }
+  if (my === token) { busy = false; removeSpeechControls(); }
 }
 
-/* ---------- microphone: MediaRecorder + ElevenLabs transcription ---------- */
+/* ---------- microphone: browser sentence recognition, with ElevenLabs fallback ---------- */
 let stream, actx, analyser, levels, rec, chunks = [], recStart = 0, lastVoice = 0, discard = false;
 let watchFrame = 0, watching = false;
+let browserRecognition = null, recognitionMode = false, recognitionRestartTimer = 0, recognitionStarting = false;
+
+function meaningfulUtterance(value) {
+  const text = String(value || '').normalize('NFKC').trim()
+    .replace(/[\\s.,!?;:।॥]+/g, ' ').toLocaleLowerCase();
+  if (text.length < 2) return false;
+
+  const words = text.split(' ').filter(Boolean);
+  const fillers = new Set([
+    'um','uh','umm','uhh','hmm','hm','ah','er','erm','mm',
+    'উম','আহ','হুম','अह','उम','हम्म'
+  ]);
+  if (!words.length || words.every((word) => fillers.has(word))) return false;
+
+  // Short, clear commands and conversational acknowledgements are valid alone.
+  const shortCommands = new Set([
+    'ok','okay','yes','no','help','stop','start','read','repeat','explain','describe',
+    'hello','hi','thanks','thankyou','sorry','continue','cancel','next','back',
+    'হ্যাঁ','না','সাহায্য','থামো','শুরু','পড়ো','পড়ো','বলুন','হ্যালো','ধন্যবাদ',
+    'हाँ','नहीं','मदद','रुको','शुरू','पढ़ो','बताओ','नमस्ते','धन्यवाद'
+  ]);
+  if (words.length === 1) return shortCommands.has(words[0]);
+
+  // Two-word phrases must contain a clear request/action or common response.
+  // This rejects isolated misheard fragments such as "David" or "unmeaning fuk".
+  if (words.length === 2) {
+    const intentWords = new Set([
+      'describe','read','explain','show','tell','find','open','close','stop','start',
+      'repeat','translate','summarize','help','what','why','how','where','when','who',
+      'this','that','it','please','thanks','thank','good','morning','evening','hello',
+      'বলো','দেখাও','পড়ো','পড়ো','ব্যাখ্যা','কী','কি','কেন','কোথায়','সাহায্য',
+      'बताओ','दिखाओ','पढ़ो','समझाओ','क्या','क्यों','कैसे','कहाँ','मदद'
+    ]);
+    return words.some((word) => intentWords.has(word));
+  }
+
+  return true;
+}
+
+function scheduleRecognitionRestart() {
+  if (!recognitionMode || !listening || busy || pendingSpeechCount > 0 || recognitionRestartTimer) return;
+  recognitionRestartTimer = setTimeout(() => {
+    recognitionRestartTimer = 0;
+    startBrowserRecognition();
+  }, 350);
+}
+
+function startBrowserRecognition() {
+  if (!recognitionMode || !listening || busy || recognitionStarting) return;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) { recognitionMode = false; watching = true; watch(); return; }
+  if (!browserRecognition) {
+    browserRecognition = new Recognition();
+    browserRecognition.continuous = false;
+    browserRecognition.interimResults = false;
+    browserRecognition.maxAlternatives = 1;
+    browserRecognition.onstart = () => { recognitionStarting = true; setVoiceState('listening'); };
+    browserRecognition.onresult = (event) => {
+      const result = event.results?.[event.resultIndex];
+      const alternative = result?.[0];
+      const transcript = (alternative?.transcript || '').trim();
+      const confidence = Number(alternative?.confidence || 0);
+      if (!result?.isFinal || (confidence > 0 && confidence < 0.38) || !meaningfulUtterance(transcript)) return;
+      busy = true;
+      setVoiceState('processing');
+      handleVoiceText(transcript).catch((error) => fail(error.message || 'I could not process that sentence.'))
+        .finally(() => {
+          busy = false;
+          if (listening) { setVoiceState('listening'); scheduleRecognitionRestart(); }
+        });
+    };
+    browserRecognition.onerror = (event) => {
+      recognitionStarting = false;
+      if (event.error === 'no-speech' || event.error === 'aborted') return;
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        fail('Speech recognition permission was blocked. Please allow microphone access or use the microphone again.');
+        setListening(false);
+        return;
+      }
+      // If the browser recognition service is unavailable, fall back to the
+      // existing recorder + backend transcription route.
+      recognitionMode = false;
+      browserRecognition = null;
+      if (listening) { watching = true; watch(); }
+    };
+    browserRecognition.onend = () => {
+      recognitionStarting = false;
+      scheduleRecognitionRestart();
+    };
+  }
+  try {
+    browserRecognition.lang = VOICE[lang].bcp;
+    recognitionStarting = true;
+    browserRecognition.start();
+  } catch (error) {
+    recognitionStarting = false;
+    if (error.name !== 'InvalidStateError') {
+      recognitionMode = false;
+      browserRecognition = null;
+      if (listening) { watching = true; watch(); }
+    }
+  }
+}
 
 function setVoiceState(state) {
   voiceState = state;
@@ -622,8 +771,9 @@ function setVoiceState(state) {
 }
 
 async function startMic() {
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    throw new Error('This browser does not support microphone recording. Please use a recent version of Chrome.');
+  const hasBrowserRecognition = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!navigator.mediaDevices?.getUserMedia || (!window.MediaRecorder && !hasBrowserRecognition)) {
+    throw new Error('This browser does not support microphone input. Please use a recent version of Chrome.');
   }
   if (!stream) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -632,7 +782,10 @@ async function startMic() {
     actx.createMediaStreamSource(stream).connect(analyser); levels = new Uint8Array(1024);
   }
   if (actx.state === 'suspended') await actx.resume();
-  if (!watching) {
+  if (hasBrowserRecognition) {
+    recognitionMode = true;
+    startBrowserRecognition();
+  } else if (!watching) {
     watching = true;
     watch();
   }
@@ -647,7 +800,7 @@ function level() {
 
 function watch() {
   if (!watching) return;
-  if (listening && !busy && analyser) {
+  if (listening && !busy && analyser && !recognitionMode) {
     const now = performance.now();
     if (level() > 0.022) {
       lastVoice = now;
@@ -679,7 +832,7 @@ function begin() {
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
       const duration = performance.now() - recStart;
       if (rec === recorder) rec = null;
-      if (discard || duration < 500 || !blob.size) { setVoiceState('listening'); return; }
+      if (discard || duration < 900 || !blob.size) { setVoiceState('listening'); return; }
       busy = true;
       await handleVoice(blob);
     };
@@ -695,6 +848,14 @@ function begin() {
 }
 
 function stopMic() {
+  recognitionMode = false;
+  recognitionStarting = false;
+  if (recognitionRestartTimer) clearTimeout(recognitionRestartTimer);
+  recognitionRestartTimer = 0;
+  if (browserRecognition) {
+    try { browserRecognition.onend = null; browserRecognition.stop(); } catch (_) {}
+    browserRecognition = null;
+  }
   watching = false;
   if (watchFrame) cancelAnimationFrame(watchFrame);
   watchFrame = 0;
@@ -752,7 +913,7 @@ async function handleVoiceText(heard) {
   setVoiceState('speaking');
   // Voice conversations always get a spoken answer; browser speech is the
   // fallback inside speak() when ElevenLabs is unavailable or playback fails.
-  await speak(full);
+  await speak(full, answer);
 }
 async function handleVoice(blob) {
   setVoiceState('processing');
@@ -760,7 +921,7 @@ async function handleVoice(blob) {
   try {
     const heard = await transcribe(blob);
     wait.remove();
-    if (!heard) throw new Error('I could not recognize any speech. Please try speaking a little closer to the microphone.');
+    if (!meaningfulUtterance(heard)) { setVoiceState('listening'); return; }
     await handleVoiceText(heard);
   } catch (e) {
     wait.remove();
@@ -856,7 +1017,7 @@ async function runTask(file, label, prompt, mode) {
     fd.append('task', prompt); fd.append('mode', mode); fd.append('lang', lang);
     const r = await api('/api/file', { method: 'POST', body: fd });
     await botDone(wait, r.reply);
-    if (mode === 'read' && !autoSpeak) await speak(r.reply);
+    if (mode === 'read' && !autoSpeak) await speak(r.reply, wait);
   } catch (e) { wait.remove(); fail(e.message); }
 }
 async function runImageRequest(request, taskInstruction = request, spokenLabel = request, viaVoice = false) {
@@ -866,7 +1027,7 @@ async function runImageRequest(request, taskInstruction = request, spokenLabel =
   if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   await say('user', spokenLabel);
   const wait = addMsg('bot', t('doing'));
-  if (viaVoice && !autoSpeak) await speak(t('doing'));
+  if (viaVoice && !autoSpeak) await speak(t('doing'), wait);
   try {
     const readMode = /read|aloud|text|পড়|পড়|লिख|पढ़|पाठ/i.test(request + ' ' + taskInstruction);
     const prompt = `The user wants this task done with the attached image: "${taskInstruction}". Understand the request and complete it. If it asks a question, answer it. If it asks for visible text, transcribe it accurately. If it asks for a description, describe the image clearly for a person who cannot see it. Reply in the selected language (${lang}). Do not ask the user to choose from options again.`;
@@ -875,7 +1036,7 @@ async function runImageRequest(request, taskInstruction = request, spokenLabel =
     fd.append('task', prompt); fd.append('mode', readMode ? 'read' : 'ask'); fd.append('lang', lang);
     const result = await api('/api/file', { method: 'POST', body: fd });
     await botDone(wait, result.reply, !viaVoice || autoSpeak);
-    if ((readMode || viaVoice) && !autoSpeak) await speak(result.reply);
+    if ((readMode || viaVoice) && !autoSpeak) await speak(result.reply, wait);
   } catch (e) { wait.remove(); fail(e.message); }
 }
 function picked(file) {
