@@ -49,6 +49,10 @@
   @keyframes ring{from{transform:scale(.85);opacity:.7}to{transform:scale(1.18);opacity:0}}
   .mic{position:relative;z-index:1;width:58px;height:58px;border:0;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;box-shadow:0 8px 18px rgba(18,165,148,.35)}
   .paused .mic{background:#8d9ba6;box-shadow:none}.mic svg{width:26px;height:26px}
+  .voice-area.recording .mic-wrap{background:rgba(18,165,148,.24)}.voice-area.recording .mic-wrap::after{animation:ring .85s ease-out infinite;border-width:3px}.voice-area.recording .mic{animation:micPulse .9s ease-in-out infinite alternate}
+  .voice-area.processing .mic-wrap::after,.voice-area.responding .mic-wrap::after{animation:ring 1.25s ease-out infinite}.voice-area.speaking .mic{animation:micPulse 1.3s ease-in-out infinite alternate}
+  .voice-area.recording .dot{background:#e39a22;animation:dotPulse .8s ease-in-out infinite alternate}.voice-area.processing .dot,.voice-area.responding .dot{background:#3988d8;animation:dotPulse .8s ease-in-out infinite alternate}.voice-area.speaking .dot{background:var(--teal);animation:dotPulse 1s ease-in-out infinite alternate}
+  @keyframes micPulse{from{transform:scale(1)}to{transform:scale(1.09)}}@keyframes dotPulse{from{opacity:.45;transform:scale(.85)}to{opacity:1;transform:scale(1.2)}}
   .voice-text{flex:1;min-width:0}
   .vs{display:flex;align-items:center;gap:7px;font-weight:800}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--teal)}.paused .dot{background:#9aa8b3}
@@ -187,19 +191,19 @@ const VOICE = {
 
 const T = {
   en: { welcome:'Sign in to continue', email:'Email', pass:'Password', login:'Log in', signup:'Create account',
-    listening:'Listening', off:'Mic is off', speak:'Just speak naturally.', tap:'Tap the mic to start.', pause:'Pause', start:'Start',
+    listening:'Listening', recording:'Recording your voice…', processing:'Sending for transcription…', responding:'Tusu is thinking…', speaking:'Speaking…', off:'Mic is off', speak:'Just speak naturally.', tap:'Tap the mic to start.', pause:'Pause', start:'Start',
     ph:'Type your message', hello:'Hi! Tap the mic and speak, type a message, or add a picture or document.', think:'Thinking…', work:'Working on it…', hear:'Listening to what you said…',
     desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'How can I help you with this image?', docr:'Your document is ready. What would you like me to do with it?', doing:'Okay, I’m working on that now.', askImage:'Ask a question',
     home:'Home', hist:'History', newc:'New chat', out:'Sign out', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
     voiceTitle:'Let’s set up voice', voiceExplain:'Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.', enableVoice:'Enable microphone', textInstead:'Continue with text', mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
   bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন',
-    listening:'শুনছি', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
+    listening:'শুনছি', recording:'আপনার কথা রেকর্ড হচ্ছে…', processing:'কথা শনাক্ত করতে পাঠানো হচ্ছে…', responding:'Tusu ভাবছে…', speaking:'উত্তর বলছে…', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
     ph:'আপনার বার্তা লিখুন', hello:'হ্যালো! মাইকে ট্যাপ করে কথা বলুন, বার্তা লিখুন, অথবা ছবি বা ডকুমেন্ট যোগ করুন।', think:'ভাবছি…', work:'কাজ করছি…', hear:'আপনার কথা শুনছি…',
     desc:'বর্ণনা করুন', expl:'সহজ করে বোঝান', readT:'লেখা পড়ুন', readA:'জোরে পড়ুন', pic:'এই ছবিটি নিয়ে আমি আপনাকে কীভাবে সাহায্য করতে পারি?', docr:'আপনার ডকুমেন্ট প্রস্তুত। আমি এটি দিয়ে কী করব?', doing:'ঠিক আছে, আমি এখনই কাজটি করছি।', askImage:'প্রশ্ন করুন',
     home:'হোম', hist:'ইতিহাস', newc:'নতুন চ্যাট', out:'সাইন আউট', none:'এখনও কোনো চ্যাট সংরক্ষিত নেই।', authErr:'সাইন ইন করা যায়নি। ইমেইল ও পাসওয়ার্ড দেখুন।',
     voiceTitle:'ভয়েস চালু করি', voiceExplain:'Tusu মূলত ভয়েসে ব্যবহারের জন্য তৈরি। স্বাভাবিকভাবে কথা বলতে এবং উত্তর শুনতে মাইক্রোফোনের অনুমতি দিন। ভয়েস মোড চালু থাকলেই মাইক্রোফোন সক্রিয় থাকবে।', enableVoice:'মাইক্রোফোন চালু করুন', textInstead:'টেক্সট ব্যবহার করুন', mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
   hi: { welcome:'जारी रखने के लिए साइन इन करें', email:'ईमेल', pass:'पासवर्ड', login:'लॉग इन', signup:'खाता बनाएँ',
-    listening:'सुन रहा हूँ', off:'माइक बंद है', speak:'बस सामान्य रूप से बोलिए।', tap:'शुरू करने के लिए माइक दबाएँ।', pause:'रोकें', start:'शुरू',
+    listening:'सुन रहा हूँ', recording:'आपकी आवाज़ रिकॉर्ड हो रही है…', processing:'आवाज़ पहचानने के लिए भेज रहा हूँ…', responding:'Tusu सोच रहा है…', speaking:'जवाब बोल रहा है…', off:'माइक बंद है', speak:'बस सामान्य रूप से बोलिए।', tap:'शुरू करने के लिए माइक दबाएँ।', pause:'रोकें', start:'शुरू',
     ph:'अपना संदेश लिखें', hello:'नमस्ते! माइक दबाकर बोलिए, संदेश लिखिए, या कोई तस्वीर या दस्तावेज़ जोड़िए।', think:'सोच रहा हूँ…', work:'काम हो रहा है…', hear:'आपकी बात सुन रहा हूँ…',
     desc:'वर्णन करें', expl:'आसान भाषा में समझाएँ', readT:'लिखा हुआ पढ़ें', readA:'ज़ोर से पढ़ें', pic:'मैं इस तस्वीर के साथ आपकी कैसे मदद कर सकता हूँ?', docr:'आपका दस्तावेज़ तैयार है। मैं इसके साथ क्या करूँ?', doing:'ठीक है, मैं अभी यह काम कर रहा हूँ।', askImage:'सवाल पूछें',
     home:'होम', hist:'इतिहास', newc:'नई चैट', out:'साइन आउट', none:'अभी कोई चैट सहेजी नहीं गई है।', authErr:'साइन इन नहीं हो सका। ईमेल और पासवर्ड जाँचें।',
@@ -212,6 +216,7 @@ const fb = initializeApp(CFG.FIREBASE);
 const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
 let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = false, pendingImage = null, pendingImageOptions = null;
 let autoSpeak = localStorage.getItem('autoSpeak') !== 'false';
+let voiceState = 'idle';
 const history = [];
 let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
 const t = (k) => T[lang][k];
@@ -585,47 +590,21 @@ async function speak(text) {
   if (my === token) busy = false;
 }
 
-/* ---------- microphone: listens, then sends when you stop talking ---------- */
+/* ---------- microphone: MediaRecorder + ElevenLabs transcription ---------- */
 let stream, actx, analyser, levels, rec, chunks = [], recStart = 0, lastVoice = 0, discard = false;
-let speechRec = null, browserSpeechActive = false, browserSpeechDisabled = false;
-function startBrowserRecognition() {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition || browserSpeechDisabled || !listening) return false;
-  if (!speechRec) {
-    speechRec = new Recognition();
-    speechRec.continuous = false;
-    speechRec.interimResults = false;
-    speechRec.maxAlternatives = 1;
-    speechRec.onresult = async (event) => {
-      const heard = (event.results?.[event.results.length - 1]?.[0]?.transcript || '').trim();
-      if (!heard || busy) return;
-      busy = true;
-      try { await handleVoiceText(heard); }
-      catch (e) { fail(e.message || 'Voice processing failed. Please try again.'); }
-      finally {
-        busy = false;
-        if (listening && browserSpeechActive) {
-          try { speechRec.start(); } catch (_) { browserSpeechActive = false; browserSpeechDisabled = true; watch(); }
-        }
-      }
-    };
-    speechRec.onerror = (event) => {
-      if (event.error === 'no-speech' || event.error === 'aborted') return;
-      browserSpeechActive = false;
-      browserSpeechDisabled = true;
-      if (listening) watch();
-    };
-    speechRec.onend = () => {
-      if (listening && !busy && browserSpeechActive) {
-        try { speechRec.start(); } catch (_) { browserSpeechActive = false; browserSpeechDisabled = true; watch(); }
-      }
-    };
-  }
-  speechRec.lang = VOICE[lang].bcp;
-  try { speechRec.start(); browserSpeechActive = true; return true; }
-  catch (_) { browserSpeechActive = false; return false; }
+let watchFrame = 0, watching = false;
+
+function setVoiceState(state) {
+  voiceState = state;
+  const area = $('voiceArea');
+  ['recording','processing','responding','speaking'].forEach((name) => area.classList.toggle(name, state === name));
+  voiceUi();
 }
+
 async function startMic() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    throw new Error('This browser does not support microphone recording. Please use a recent version of Chrome.');
+  }
   if (!stream) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -633,31 +612,85 @@ async function startMic() {
     actx.createMediaStreamSource(stream).connect(analyser); levels = new Uint8Array(1024);
   }
   if (actx.state === 'suspended') await actx.resume();
-  if (!startBrowserRecognition()) watch();
-}
-function level() { analyser.getByteTimeDomainData(levels); let s = 0; for (const v of levels) { const x = (v - 128) / 128; s += x * x; } return Math.sqrt(s / levels.length); }
-function watch() {
-  if (!listening || browserSpeechActive) return;
-  if (!busy) {
-    const now = performance.now();
-    if (level() > 0.035) { lastVoice = now; if (!rec) begin(); }
-    else if (rec && now - lastVoice > 1300) rec.stop();
-    if (rec && now - recStart > 30000) rec.stop();
+  if (!watching) {
+    watching = true;
+    watch();
   }
-  requestAnimationFrame(watch);
 }
+
+function level() {
+  analyser.getByteTimeDomainData(levels);
+  let sum = 0;
+  for (const value of levels) { const sample = (value - 128) / 128; sum += sample * sample; }
+  return Math.sqrt(sum / levels.length);
+}
+
+function watch() {
+  if (!watching) return;
+  if (listening && !busy && analyser) {
+    const now = performance.now();
+    if (level() > 0.022) {
+      lastVoice = now;
+      if (!rec) begin();
+    } else if (rec && now - lastVoice > 1400) {
+      try { rec.stop(); } catch (_) {}
+    }
+    if (rec && now - recStart > 30000) {
+      try { rec.stop(); } catch (_) {}
+    }
+  }
+  watchFrame = requestAnimationFrame(watch);
+}
+
 function begin() {
-  discard = false; chunks = []; rec = new MediaRecorder(stream);
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = async () => {
-    const blob = new Blob(chunks, { type: rec.mimeType }), short = performance.now() - recStart < 700;
-    rec = null; if (discard || short) return;
-    busy = true; await handleVoice(blob);
-  };
-  rec.start(); recStart = performance.now();
+  if (!stream || rec || busy || !listening) return;
+  try {
+    discard = false;
+    chunks = [];
+    const recorder = new MediaRecorder(stream);
+    rec = recorder;
+    recorder.ondataavailable = (event) => { if (event.data?.size) chunks.push(event.data); };
+    recorder.onerror = () => {
+      if (rec === recorder) rec = null;
+      setVoiceState('listening');
+      fail('Microphone recording failed. Please check microphone permission and try again.');
+    };
+    recorder.onstop = async () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      const duration = performance.now() - recStart;
+      if (rec === recorder) rec = null;
+      if (discard || duration < 500 || !blob.size) { setVoiceState('listening'); return; }
+      busy = true;
+      await handleVoice(blob);
+    };
+    recorder.start(250);
+    recStart = performance.now();
+    lastVoice = recStart;
+    setVoiceState('recording');
+  } catch (error) {
+    rec = null;
+    setVoiceState('listening');
+    fail('Could not start recording: ' + (error.message || 'Please check microphone permission.'));
+  }
+}
+
+function stopMic() {
+  watching = false;
+  if (watchFrame) cancelAnimationFrame(watchFrame);
+  watchFrame = 0;
+  if (rec) {
+    discard = true;
+    try { rec.stop(); } catch (_) {}
+    rec = null;
+  }
+  if (stream) stream.getTracks().forEach((track) => track.stop());
+  stream = null;
+  if (actx) { const oldContext = actx; actx = null; oldContext.close().catch(() => {}); }
+  analyser = null; levels = null;
 }
 async function handleVoiceText(heard) {
   if (!heard) return;
+  setVoiceState('responding');
   if (pendingImage) {
     await runImageRequest(heard, heard, heard, true);
     return;
@@ -696,11 +729,13 @@ async function handleVoiceText(heard) {
   }
 
   await botDone(answer, full, false);
+  setVoiceState('speaking');
   // Voice conversations always get a spoken answer; browser speech is the
   // fallback inside speak() when ElevenLabs is unavailable or playback fails.
   await speak(full);
 }
 async function handleVoice(blob) {
+  setVoiceState('processing');
   const wait = addMsg('bot', t('hear'));
   try {
     const heard = await transcribe(blob);
@@ -712,6 +747,7 @@ async function handleVoice(blob) {
     fail(e.message || 'Voice processing failed. Please try again.');
   } finally {
     busy = false;
+    if (listening) setVoiceState('listening');
   }
 }
 function updateAutoSpeakToggle() {
@@ -728,25 +764,50 @@ $('autoSpeakToggle').onclick = () => {
 };
 
 function voiceUi() {
-  $('vs').textContent = listening ? t('listening') : t('off');
-  $('vc').textContent = listening ? t('speak') : t('tap');
+  const labels = { idle: 'off', listening: 'listening', recording: 'recording', processing: 'processing', responding: 'responding', speaking: 'speaking' };
+  $('vs').textContent = t(listening ? (labels[voiceState] || 'listening') : 'off');
+  $('vc').textContent = listening ? (voiceState === 'recording' ? t('speak') : t('speak')) : t('tap');
   $('pauseButton').textContent = listening ? t('pause') : t('start');
 }
 function setListening(on) {
-  listening = on; $('app').classList.toggle('paused', !on); voiceUi();
-  if (on) startMic().then(() => { localStorage.setItem('voicePermissionGranted', 'true'); $('voicePermission').hidden = true; }).catch(() => { fail(t('mic')); $('voicePermission').hidden = false; setListening(false); });
-  else { stopSpeaking(); busy = false; browserSpeechActive = false; if (speechRec) { try { speechRec.stop(); } catch (_) {} } if (rec) { discard = true; rec.stop(); } }
+  listening = on;
+  $('app').classList.toggle('paused', !on);
+  if (on) {
+    setVoiceState('listening');
+    startMic().then(() => {
+      localStorage.setItem('voicePermissionGranted', 'true');
+      $('voicePermission').hidden = true;
+    }).catch((error) => {
+      fail(error.message || t('mic'));
+      $('voicePermission').hidden = false;
+      setListening(false);
+    });
+  } else {
+    stopSpeaking();
+    busy = false;
+    stopMic();
+    voiceState = 'idle';
+    ['recording','processing','responding','speaking'].forEach((name) => $('voiceArea').classList.remove(name));
+    voiceUi();
+  }
 }
 async function requestVoicePermission() {
   $('voicePermissionError').textContent = '';
+  listening = true;
+  $('app').classList.remove('paused');
+  setVoiceState('listening');
   try {
     await startMic();
     localStorage.setItem('voicePermissionGranted', 'true');
     localStorage.removeItem('voicePermissionDismissed');
-    listening = true; $('app').classList.remove('paused'); $('voicePermission').hidden = true; voiceUi();
-  } catch (_) {
-    $('voicePermissionError').textContent = t('mic');
-    listening = false; $('app').classList.add('paused'); voiceUi();
+    $('voicePermission').hidden = true;
+  } catch (error) {
+    $('voicePermissionError').textContent = error.message || t('mic');
+    listening = false;
+    stopMic();
+    $('app').classList.add('paused');
+    voiceState = 'idle';
+    voiceUi();
   }
 }
 $('enableVoiceButton').onclick = requestVoicePermission;
