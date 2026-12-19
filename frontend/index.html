@@ -89,6 +89,7 @@
   <div class="top">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg></div>
     <p>Accessible Everything</p>
+    <button class="speak-toggle" id="autoSpeakToggle" type="button" aria-pressed="false">Auto speak: Off</button>
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </div>
   <h1 data-i="welcome"></h1>
@@ -310,11 +311,12 @@ async function say(role, text) {
   return el;
 }
 
-async function botDone(el, text) {
+async function botDone(el, text, allowAutoSpeak = true) {
   el.textContent = text;
   remember('assistant', text);
   const finishedChatId = chatId;
   const saved = await persistSafely({ role: 'bot', kind: 'text', text });
+  if (allowAutoSpeak && autoSpeak) void speak(text);
   if (saved && chatId === finishedChatId && chatTurnCount >= MAX_TURNS_PER_CHAT) {
     newChat();
     addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} user messages and has been saved in Chat History. A new conversation is ready.`);
@@ -593,12 +595,25 @@ async function handleVoice(blob) {
       while ((m = re.exec(rest))) end = m.index + m[0].length;
       if (end) { queue(rest.slice(0, end).trim()); spoken += end; }   // ElevenLabs speaks each finished sentence
     });
-    await botDone(w2, full);
+    await botDone(w2, full, false);
     if (full.slice(spoken).trim()) queue(full.slice(spoken).trim());
     await chain;
   } catch (e) { wait.remove(); fail(e.message); }
   setTimeout(() => (busy = false), 300);
 }
+function updateAutoSpeakToggle() {
+  const button = $('autoSpeakToggle');
+  if (!button) return;
+  button.textContent = autoSpeak ? 'Auto speak: On' : 'Auto speak: Off';
+  button.setAttribute('aria-pressed', String(autoSpeak));
+}
+$('autoSpeakToggle').onclick = () => {
+  autoSpeak = !autoSpeak;
+  localStorage.setItem('autoSpeak', String(autoSpeak));
+  if (!autoSpeak) stopSpeaking();
+  updateAutoSpeakToggle();
+};
+
 function voiceUi() {
   $('vs').textContent = listening ? t('listening') : t('off');
   $('vc').textContent = listening ? t('speak') : t('tap');
@@ -682,6 +697,7 @@ $('form').addEventListener('submit', async (e) => {
   catch (err) { wait.remove(); fail(err.message); }
 });
 
+updateAutoSpeakToggle();
 applyLang();
 </script>
 </body>
