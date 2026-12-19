@@ -136,10 +136,18 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstati
 
 /* ================= YOUR SETTINGS ================= */
 const CFG = {
-  API_BASE: '',                       // '' when main.py serves this page; otherwise your backend URL
-  ELEVENLABS_API_KEY: '',             // see the note in the chat about keeping this key safe
+  API_BASE: 'https://tusu-project-gamma.vercel.app',
+  ELEVENLABS_API_KEY: '',             // Add this in your frontend deployment environment; never commit a secret here.
   ELEVENLABS_VOICE_ID: 'JBFqnCBsd6RMkjVDRZzb',
-  FIREBASE: { apiKey: '', authDomain: '', projectId: '', storageBucket: '', messagingSenderId: '', appId: '' },
+  FIREBASE: {
+    apiKey: 'AIzaSyAoiyOwBi0z2OSshP_GqBGDhjWnu8NxBFo',
+    authDomain: 'infodustbin-1ba6c.firebaseapp.com',
+    projectId: 'infodustbin-1ba6c',
+    storageBucket: 'infodustbin-1ba6c.firebasestorage.app',
+    messagingSenderId: '739532315039',
+    appId: '1:739532315039:web:b7b96386f9047e69a345aa',
+    measurementId: 'G-88VH16HPQ6'
+  },
 };
 /* ================================================== */
 
