@@ -299,7 +299,7 @@ async function persistSafely(message) {
 async function say(role, text) {
   if (role === 'user' && chatTurnCount >= MAX_TURNS_PER_CHAT) {
     newChat();
-    addMsg('bot', `The previous conversation reached ${MAX_TURNS_PER_CHAT} messages and was saved in Chat History. A new conversation has started.`);
+    addMsg('bot', `The previous conversation reached ${MAX_TURNS_PER_CHAT} user messages and was saved in Chat History. A new conversation has started.`);
   }
   const el = addMsg(role, text);
   remember(role === 'user' ? 'user' : 'assistant', text);
@@ -315,7 +315,7 @@ async function botDone(el, text) {
   const saved = await persistSafely({ role: 'bot', kind: 'text', text });
   if (saved && chatId === finishedChatId && chatTurnCount >= MAX_TURNS_PER_CHAT) {
     newChat();
-    addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} messages and has been saved in Chat History. A new conversation is ready.`);
+    addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} user messages and has been saved in Chat History. A new conversation is ready.`);
   }
 }
 const fail = (m) => addMsg('err', m);
