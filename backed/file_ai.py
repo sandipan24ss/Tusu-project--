@@ -1,32 +1,96 @@
 """
 file_ai.py: pictures and documents.
 
-Pictures  -> VISION_MODEL
+Pictures  -> configured VISION_MODEL, then compatible vision fallbacks
 Documents -> Cloudflare's document converter pulls out the text, then DOC_MODEL explains it
 """
 import base64
+import logging
+import os
 
 from fastapi import HTTPException, UploadFile
 
-from chat_ai import CF, HEADERS, cf_error, cf_run, client, model_for, reply_text, system_prompt
+from chat_ai import CF, HEADERS, cf_run, client, model_for, reply_text, system_prompt
 
 MAX_FILE = 10 * 1024 * 1024
+logger = logging.getLogger("tusu.vision")
+
+# These models are documented by Cloudflare as accepting image input.
+DEFAULT_VISION_FALLBACKS = (
+    "@cf/qwen/qwen3.8-27b",
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
+)
 
 
-async def run_vision(model: str, system: str, image: str, task: str) -> str:
+def vision_models(primary: str) -> list[str]:
+    """Return a de-duplicated primary + fallback chain, preserving configured order."""
+    configured = os.environ.get("VISION_FALLBACK_MODELS", "")
+    fallbacks = [item.strip() for item in configured.split(",") if item.strip()]
+    if not configured.strip():
+        fallbacks = list(DEFAULT_VISION_FALLBACKS)
+    return list(dict.fromkeys([primary, *fallbacks]))
+
+
+def is_non_answer(text: str) -> bool:
+    """Reject empty output and model-license acknowledgement text as image analysis."""
+    normalized = " ".join(text.lower().split())
+    if not normalized:
+        return True
+    agreement_phrases = (
+        "thank you for agreeing to this model's terms",
+        "you may now use the model",
+        "please agree to the model terms",
+        "model agreement",
+    )
+    return any(phrase in normalized for phrase in agreement_phrases)
+
+
+async def run_vision(primary: str, system: str, image: str, task: str) -> str:
+    # Use the OpenAI-compatible multimodal message format supported by Cloudflare's
+    # current vision models. Keeping image + text in one message works across models.
     payload = {
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": task}],
-        "image": image,
+        "messages": [
+            {"role": "system", "content": system},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": task or "Describe this image clearly and accurately."},
+                    {"type": "image_url", "image_url": {"url": image}},
+                ],
+            },
+        ],
         "max_tokens": 700,
     }
-    try:
-        return reply_text(await cf_run(model, payload))
-    except HTTPException as e:
-        # Llama vision needs a one-time license acceptance per account; do it automatically.
-        if any(w in str(e.detail).lower() for w in ("agree", "license", "5016")):
-            await cf_run(model, {"prompt": "agree"})
-            return reply_text(await cf_run(model, payload))
-        raise
+
+    failures: list[str] = []
+    models = vision_models(primary)
+    for index, model in enumerate(models):
+        try:
+            result = await cf_run(model, payload)
+            answer = reply_text(result)
+            if is_non_answer(answer):
+                failures.append(f"{model}: returned no usable image description")
+                logger.warning("Vision model %s returned a non-answer; trying fallback", model)
+                continue
+            if index:
+                logger.info("Vision request succeeded with fallback model %s", model)
+            return answer
+        except HTTPException as exc:
+            # Invalid credentials/account permissions cannot be repaired by changing models.
+            if exc.status_code in (401, 403):
+                raise
+            failures.append(f"{model}: {exc.detail}")
+            logger.warning(
+                "Vision model %s failed (HTTP %s); trying fallback",
+                model,
+                exc.status_code,
+            )
+
+    raise HTTPException(
+        502,
+        "I couldn't analyze this image because all configured vision models failed. "
+        "Please try again later or check your Cloudflare Workers AI model access.",
+    )
 
 
 async def extract_text(name: str, ctype: str, data: bytes) -> str:
