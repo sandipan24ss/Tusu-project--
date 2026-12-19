@@ -628,30 +628,39 @@ function addSpeechControl(messageEl) {
   button.textContent = 'Stop audio';
   button.setAttribute('aria-label', 'Stop reading this message');
   button.setAttribute('title', 'Stop audio playback');
-  button.onclick = stopCurrentSpeech;
+  button.onclick = stopSpeaking;
   controls.appendChild(button);
   messageEl.appendChild(controls);
 }
 function stopCurrentSpeech() {
-  // Invalidate in-flight synthesis and every queued speech part first.
+  // Invalidate the current sentence before touching the media element.
   token++;
-  if (activeSpeechCancel) {
-    const cancel = activeSpeechCancel;
-    activeSpeechCancel = null;
-    try { cancel(); } catch (_) {}
-  }
-  if (curAudio) {
-    const audio = curAudio;
-    curAudio = null;
+
+  // Pause and detach the audio BEFORE resolving its playback promise.
+  // Resolving first used to clear curAudio, so the pause below was skipped.
+  const audio = curAudio;
+  curAudio = null;
+  if (audio) {
     try {
+      audio.onended = null;
+      audio.onerror = null;
       audio.pause();
       audio.currentTime = 0;
       audio.removeAttribute('src');
       audio.load();
     } catch (_) {}
   }
+
+  if (activeSpeechCancel) {
+    const cancel = activeSpeechCancel;
+    activeSpeechCancel = null;
+    try { cancel(); } catch (_) {}
+  }
   if ('speechSynthesis' in window) {
     try { speechSynthesis.cancel(); } catch (_) {}
+  }
+  if (navigator.mediaSession) {
+    try { navigator.mediaSession.playbackState = 'none'; } catch (_) {}
   }
   removeSpeechControls();
   busy = false;
@@ -673,6 +682,12 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', stopSpeechOnInterruption);
 window.addEventListener('blur', stopSpeechOnInterruption);
 $('msgInput').addEventListener('focus', stopSpeechOnInterruption);
+// Keep Android's notification/lock-screen media controls connected to the same stop action.
+if (navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function') {
+  for (const action of ['pause', 'stop']) {
+    try { navigator.mediaSession.setActionHandler(action, stopSpeaking); } catch (_) {}
+  }
+}
 function play(blob, text) {
   return new Promise((done) => {
     if (blob) {
