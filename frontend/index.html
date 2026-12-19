@@ -19,12 +19,21 @@
   button,input,select{font:inherit;color:inherit}button{cursor:pointer}
   :focus-visible{outline:3px solid #f5a623;outline-offset:2px}
   svg{display:block}
-  .app{width:min(100%,560px);height:100dvh;height:100svh;margin:0 auto;padding:clamp(10px,2.8vw,20px) clamp(12px,3.5vw,20px) 0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8fbfc 0%,var(--bg) 100%)}
+  .app{position:relative;width:min(100%,560px);height:100dvh;height:100svh;margin:0 auto;padding:clamp(10px,2.8vw,20px) clamp(12px,3.5vw,20px) 0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8fbfc 0%,var(--bg) 100%)}
+  .voice-permission{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:22px;background:rgba(14,35,43,.56)}
+  .voice-permission[hidden]{display:none}
+  .voice-permission-card{width:min(100%,420px);padding:26px 22px;border-radius:24px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.2);text-align:center}
+  .voice-permission-card h2{margin:0 0 10px;font-size:22px;color:var(--ink)}
+  .voice-permission-card p{margin:0 0 18px;color:var(--muted)}
+  .voice-permission-card .btn{width:100%;margin-top:9px}
   .top{display:flex;align-items:center;gap:10px;flex:none;padding:0 2px 12px}
   .logo{width:36px;height:36px;border-radius:12px;background:var(--teal);color:#fff;display:grid;place-items:center}
   .logo svg{width:20px;height:20px}
   .top p{margin:0;font-weight:800;flex:1}
   .lang{height:38px;border:0;border-radius:999px;padding:0 12px;background:var(--card);box-shadow:var(--sh);font-weight:700;font-size:14px}
+  .speak-toggle{min-height:38px;padding:0 11px;border:1px solid #d8e5e8;border-radius:999px;background:#fff;color:var(--muted);font-size:12px;font-weight:800;white-space:nowrap}
+  .speak-toggle[aria-pressed=true]{background:var(--tint);border-color:#a8ded5;color:var(--td)}
+  .speak-toggle:active{transform:scale(.97)}
 
   .auth{width:min(100%,420px);min-height:100dvh;margin:0 auto;padding:24px 18px;display:flex;flex-direction:column;justify-content:center;gap:12px}
   .auth .top{padding:0}.auth h1{margin:8px 0 0;font-size:26px}
@@ -89,6 +98,7 @@
   <div class="top">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg></div>
     <p>Accessible Everything</p>
+    <button class="speak-toggle" id="autoSpeakToggle" type="button" aria-pressed="false">Auto speak: Off</button>
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </div>
   <h1 data-i="welcome"></h1>
@@ -106,6 +116,16 @@
     <p>Accessible Everything</p>
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </header>
+
+  <section class="voice-permission" id="voicePermission" hidden role="dialog" aria-modal="true" aria-labelledby="voicePermissionTitle">
+    <div class="voice-permission-card">
+      <h2 id="voicePermissionTitle" data-i="voiceTitle">Let's set up voice</h2>
+      <p data-i="voiceExplain">Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.</p>
+      <button class="btn" id="enableVoiceButton" type="button" data-i="enableVoice">Enable microphone</button>
+      <button class="btn alt" id="textInsteadButton" type="button" data-i="textInstead">Continue with text</button>
+      <p class="err-line" id="voicePermissionError" role="alert"></p>
+    </div>
+  </section>
 
   <section class="voice-area" id="voiceArea" aria-label="Voice">
     <div class="mic-wrap"><button class="mic" id="micButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
@@ -144,8 +164,7 @@ import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'http
 /* ================= YOUR SETTINGS ================= */
 const CFG = {
   API_BASE: 'https://tusu-project-gamma.vercel.app',
-  ELEVENLABS_API_KEY: '',             // Add this in your frontend deployment environment; never commit a secret here.
-  ELEVENLABS_VOICE_ID: 'JBFqnCBsd6RMkjVDRZzb',
+
   FIREBASE: {
     apiKey: 'AIzaSyAoiyOwBi0z2OSshP_GqBGDhjWnu8NxBFo',
     authDomain: 'infodustbin-1ba6c.firebaseapp.com',
@@ -161,37 +180,38 @@ const CFG = {
 
 // Per language: speech-to-text code, text-to-speech models (tried in order), browser voice
 const VOICE = {
-  en: { stt: 'en', tts: ['eleven_flash_v2_5'],              bcp: 'en-US' },
-  hi: { stt: 'hi', tts: ['eleven_flash_v2_5'],              bcp: 'hi-IN' },
-  bn: { stt: 'bn', tts: ['eleven_v4', 'eleven_v3'],         bcp: 'bn-BD' },  // Bengali needs the newer models
+  en: { stt: 'en', bcp: 'en-US' },
+  hi: { stt: 'hi', bcp: 'hi-IN' },
+  bn: { stt: 'bn', bcp: 'bn-BD' },
 };
 
 const T = {
   en: { welcome:'Sign in to continue', email:'Email', pass:'Password', login:'Log in', signup:'Create account',
     listening:'Listening', off:'Mic is off', speak:'Just speak naturally.', tap:'Tap the mic to start.', pause:'Pause', start:'Start',
     ph:'Type your message', hello:'Hi! Tap the mic and speak, type a message, or add a picture or document.', think:'Thinking…', work:'Working on it…', hear:'Listening to what you said…',
-    desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'Your picture is ready. What would you like me to do with it?', docr:'Your document is ready. What would you like me to do with it?',
+    desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'How can I help you with this image?', docr:'Your document is ready. What would you like me to do with it?', doing:'Okay, I’m working on that now.', askImage:'Ask a question',
     home:'Home', hist:'History', newc:'New chat', out:'Sign out', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
-    mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
+    voiceTitle:'Let’s set up voice', voiceExplain:'Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.', enableVoice:'Enable microphone', textInstead:'Continue with text', mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
   bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন',
     listening:'শুনছি', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
     ph:'আপনার বার্তা লিখুন', hello:'হ্যালো! মাইকে ট্যাপ করে কথা বলুন, বার্তা লিখুন, অথবা ছবি বা ডকুমেন্ট যোগ করুন।', think:'ভাবছি…', work:'কাজ করছি…', hear:'আপনার কথা শুনছি…',
-    desc:'বর্ণনা করুন', expl:'সহজ করে বোঝান', readT:'লেখা পড়ুন', readA:'জোরে পড়ুন', pic:'আপনার ছবি প্রস্তুত। আমি এটি দিয়ে কী করব?', docr:'আপনার ডকুমেন্ট প্রস্তুত। আমি এটি দিয়ে কী করব?',
+    desc:'বর্ণনা করুন', expl:'সহজ করে বোঝান', readT:'লেখা পড়ুন', readA:'জোরে পড়ুন', pic:'এই ছবিটি নিয়ে আমি আপনাকে কীভাবে সাহায্য করতে পারি?', docr:'আপনার ডকুমেন্ট প্রস্তুত। আমি এটি দিয়ে কী করব?', doing:'ঠিক আছে, আমি এখনই কাজটি করছি।', askImage:'প্রশ্ন করুন',
     home:'হোম', hist:'ইতিহাস', newc:'নতুন চ্যাট', out:'সাইন আউট', none:'এখনও কোনো চ্যাট সংরক্ষিত নেই।', authErr:'সাইন ইন করা যায়নি। ইমেইল ও পাসওয়ার্ড দেখুন।',
-    mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
+    voiceTitle:'ভয়েস চালু করি', voiceExplain:'Tusu মূলত ভয়েসে ব্যবহারের জন্য তৈরি। স্বাভাবিকভাবে কথা বলতে এবং উত্তর শুনতে মাইক্রোফোনের অনুমতি দিন। ভয়েস মোড চালু থাকলেই মাইক্রোফোন সক্রিয় থাকবে।', enableVoice:'মাইক্রোফোন চালু করুন', textInstead:'টেক্সট ব্যবহার করুন', mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
   hi: { welcome:'जारी रखने के लिए साइन इन करें', email:'ईमेल', pass:'पासवर्ड', login:'लॉग इन', signup:'खाता बनाएँ',
     listening:'सुन रहा हूँ', off:'माइक बंद है', speak:'बस सामान्य रूप से बोलिए।', tap:'शुरू करने के लिए माइक दबाएँ।', pause:'रोकें', start:'शुरू',
     ph:'अपना संदेश लिखें', hello:'नमस्ते! माइक दबाकर बोलिए, संदेश लिखिए, या कोई तस्वीर या दस्तावेज़ जोड़िए।', think:'सोच रहा हूँ…', work:'काम हो रहा है…', hear:'आपकी बात सुन रहा हूँ…',
-    desc:'वर्णन करें', expl:'आसान भाषा में समझाएँ', readT:'लिखा हुआ पढ़ें', readA:'ज़ोर से पढ़ें', pic:'आपकी तस्वीर तैयार है। मैं इसके साथ क्या करूँ?', docr:'आपका दस्तावेज़ तैयार है। मैं इसके साथ क्या करूँ?',
+    desc:'वर्णन करें', expl:'आसान भाषा में समझाएँ', readT:'लिखा हुआ पढ़ें', readA:'ज़ोर से पढ़ें', pic:'मैं इस तस्वीर के साथ आपकी कैसे मदद कर सकता हूँ?', docr:'आपका दस्तावेज़ तैयार है। मैं इसके साथ क्या करूँ?', doing:'ठीक है, मैं अभी यह काम कर रहा हूँ।', askImage:'सवाल पूछें',
     home:'होम', hist:'इतिहास', newc:'नई चैट', out:'साइन आउट', none:'अभी कोई चैट सहेजी नहीं गई है।', authErr:'साइन इन नहीं हो सका। ईमेल और पासवर्ड जाँचें।',
-    mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
+    voiceTitle:'वॉइस सेट करें', voiceExplain:'Tusu वॉइस-फर्स्ट है। बोलकर इस्तेमाल करने और जवाब सुनने के लिए माइक्रोफ़ोन की अनुमति दें। वॉइस मोड चालू रहने पर ही माइक्रोफ़ोन सक्रिय रहेगा।', enableVoice:'माइक्रोफ़ोन चालू करें', textInstead:'टेक्स्ट इस्तेमाल करें', mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
 };
 
 const MAX_TURNS_PER_CHAT = 50;
 const $ = (id) => document.getElementById(id);
 const fb = initializeApp(CFG.FIREBASE);
 const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
-let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = false;
+let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = false, pendingImage = null, pendingImageOptions = null;
+let autoSpeak = localStorage.getItem('autoSpeak') !== 'false';
 const history = [];
 let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
 const t = (k) => T[lang][k];
@@ -219,6 +239,8 @@ onAuthStateChanged(auth, async (u) => {
   $('auth').hidden = !!u; $('app').hidden = !u;
   if (u) {
     await restoreLatestChat();
+    if (localStorage.getItem('voicePermissionGranted') === 'true') setListening(true);
+    else if (localStorage.getItem('voicePermissionDismissed') !== 'true') $('voicePermission').hidden = false;
   } else {
     chatId = null; chatReady = null; history.length = 0;
     setListening(false);
@@ -311,11 +333,12 @@ async function say(role, text) {
   return el;
 }
 
-async function botDone(el, text) {
+async function botDone(el, text, allowAutoSpeak = true) {
   el.textContent = text;
   remember('assistant', text);
   const finishedChatId = chatId;
   const saved = await persistSafely({ role: 'bot', kind: 'text', text });
+  if (allowAutoSpeak && autoSpeak) void speak(text);
   if (saved && chatId === finishedChatId && chatTurnCount >= MAX_TURNS_PER_CHAT) {
     newChat();
     addMsg('bot', `This conversation reached ${MAX_TURNS_PER_CHAT} user messages and has been saved in Chat History. A new conversation is ready.`);
@@ -335,6 +358,8 @@ function fileBubble(kind, name, url) {
 }
 
 function newChat() {
+  pendingImage = null;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   chatId = null;
   chatReady = null;
   chatTurnCount = 0;
@@ -351,6 +376,8 @@ async function beginNewChat() {
 
 async function openChat(id) {
   if (!user) return;
+  pendingImage = null;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   chat.innerHTML = '';
   history.length = 0;
   chatId = id;
@@ -503,24 +530,28 @@ async function streamJson(path, body, onText) {
 
 /* ---------- ElevenLabs: speech to text and text to speech ---------- */
 async function transcribe(blob) {
-  if (!CFG.ELEVENLABS_API_KEY) throw new Error(t('nokey'));
   const fd = new FormData();
-  fd.append('file', blob, 'speech'); fd.append('model_id', 'scribe_v2'); fd.append('language_code', VOICE[lang].stt);
-  const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': CFG.ELEVENLABS_API_KEY }, body: fd });
-  if (!r.ok) throw new Error(t('net'));
-  return ((await r.json()).text || '').trim();
+  fd.append('file', blob, 'speech.webm'); fd.append('lang', VOICE[lang].stt);
+  const headers = {};
+  if (user) headers.Authorization = 'Bearer ' + (await user.getIdToken());
+  let r;
+  try { r = await fetch(CFG.API_BASE + '/api/voice/transcribe', { method: 'POST', headers, body: fd }); }
+  catch (_) { throw new Error(t('net')); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || t('net'));
+  return (data.text || '').trim();
 }
 async function synth(text) {
-  if (!CFG.ELEVENLABS_API_KEY) return null;
-  for (const model_id of VOICE[lang].tts) {       // Bengali: Eleven v4, then v3
-    try {
-      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${CFG.ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
-        method: 'POST', headers: { 'xi-api-key': CFG.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model_id }),
-      });
-      if (r.ok) return await r.blob();
-    } catch (_) {}
-  }
-  return null;
+  const headers = { 'Content-Type': 'application/json' };
+  if (user) headers.Authorization = 'Bearer ' + (await user.getIdToken());
+  try {
+    const r = await fetch(CFG.API_BASE + '/api/voice/speak', { method: 'POST', headers, body: JSON.stringify({ text }) });
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      throw new Error(data.detail || t('net'));
+    }
+    return await r.blob();
+  } catch (_) { return null; }
 }
 let curAudio = null, token = 0;
 function stopSpeaking() { token++; if (curAudio) { curAudio.pause(); curAudio = null; } speechSynthesis.cancel(); }
@@ -580,6 +611,7 @@ async function handleVoice(blob) {
     const heard = await transcribe(blob);                       // ElevenLabs Scribe
     wait.remove();
     if (!heard) { busy = false; return; }
+    if (pendingImage) { await runImageRequest(heard, heard, heard, true); return; }
     await say('user', heard);
     const w2 = addMsg('bot', t('think'));
     const my = ++token; let spoken = 0, chain = Promise.resolve();
@@ -590,12 +622,25 @@ async function handleVoice(blob) {
       while ((m = re.exec(rest))) end = m.index + m[0].length;
       if (end) { queue(rest.slice(0, end).trim()); spoken += end; }   // ElevenLabs speaks each finished sentence
     });
-    await botDone(w2, full);
+    await botDone(w2, full, false);
     if (full.slice(spoken).trim()) queue(full.slice(spoken).trim());
     await chain;
   } catch (e) { wait.remove(); fail(e.message); }
   setTimeout(() => (busy = false), 300);
 }
+function updateAutoSpeakToggle() {
+  const button = $('autoSpeakToggle');
+  if (!button) return;
+  button.textContent = autoSpeak ? 'Auto speak: On' : 'Auto speak: Off';
+  button.setAttribute('aria-pressed', String(autoSpeak));
+}
+$('autoSpeakToggle').onclick = () => {
+  autoSpeak = !autoSpeak;
+  localStorage.setItem('autoSpeak', String(autoSpeak));
+  if (!autoSpeak) stopSpeaking();
+  updateAutoSpeakToggle();
+};
+
 function voiceUi() {
   $('vs').textContent = listening ? t('listening') : t('off');
   $('vc').textContent = listening ? t('speak') : t('tap');
@@ -603,9 +648,23 @@ function voiceUi() {
 }
 function setListening(on) {
   listening = on; $('app').classList.toggle('paused', !on); voiceUi();
-  if (on) startMic().catch(() => { fail(t('mic')); setListening(false); });
+  if (on) startMic().then(() => { localStorage.setItem('voicePermissionGranted', 'true'); $('voicePermission').hidden = true; watch(); }).catch(() => { fail(t('mic')); $('voicePermission').hidden = false; setListening(false); });
   else { stopSpeaking(); busy = false; if (rec) { discard = true; rec.stop(); } }
 }
+async function requestVoicePermission() {
+  $('voicePermissionError').textContent = '';
+  try {
+    await startMic();
+    localStorage.setItem('voicePermissionGranted', 'true');
+    localStorage.removeItem('voicePermissionDismissed');
+    listening = true; $('app').classList.remove('paused'); $('voicePermission').hidden = true; voiceUi(); watch();
+  } catch (_) {
+    $('voicePermissionError').textContent = t('mic');
+    listening = false; $('app').classList.add('paused'); voiceUi();
+  }
+}
+$('enableVoiceButton').onclick = requestVoicePermission;
+$('textInsteadButton').onclick = () => { localStorage.setItem('voicePermissionDismissed', 'true'); $('voicePermission').hidden = true; };
 $('micButton').onclick = $('pauseButton').onclick = () => setListening(!listening);
 
 /* ---------- pictures and documents ---------- */
@@ -627,16 +686,37 @@ async function runTask(file, label, prompt, mode) {
     const fd = new FormData();
     fd.append('file', file.type.startsWith('image/') ? await shrink(file) : file, file.name);
     fd.append('task', prompt); fd.append('mode', mode); fd.append('lang', lang);
-    const r = await api('/api/file', { method: 'POST', body: fd });    // Cloudflare VISION_MODEL or DOC_MODEL
+    const r = await api('/api/file', { method: 'POST', body: fd });
     await botDone(wait, r.reply);
-    if (mode === 'read') speak(r.reply);
+    if (mode === 'read' && !autoSpeak) await speak(r.reply);
+  } catch (e) { wait.remove(); fail(e.message); }
+}
+async function runImageRequest(request, taskInstruction = request, spokenLabel = request, viaVoice = false) {
+  const file = pendingImage;
+  if (!file) return;
+  pendingImage = null;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
+  await say('user', spokenLabel);
+  const wait = addMsg('bot', t('doing'));
+  if (viaVoice && !autoSpeak) await speak(t('doing'));
+  try {
+    const readMode = /read|aloud|text|পড়|পড়|লिख|पढ़|पाठ/i.test(request + ' ' + taskInstruction);
+    const prompt = `The user wants this task done with the attached image: "${taskInstruction}". Understand the request and complete it. If it asks a question, answer it. If it asks for visible text, transcribe it accurately. If it asks for a description, describe the image clearly for a person who cannot see it. Reply in the selected language (${lang}). Do not ask the user to choose from options again.`;
+    const fd = new FormData();
+    fd.append('file', await shrink(file), file.name);
+    fd.append('task', prompt); fd.append('mode', readMode ? 'read' : 'ask'); fd.append('lang', lang);
+    const result = await api('/api/file', { method: 'POST', body: fd });
+    await botDone(wait, result.reply, !viaVoice || autoSpeak);
+    if ((readMode || viaVoice) && !autoSpeak) await speak(result.reply);
   } catch (e) { wait.remove(); fail(e.message); }
 }
 function picked(file) {
   if (!file) return;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
+  pendingImage = null;
   const isImg = file.type.startsWith('image/'), kind = isImg ? 'image' : 'file';
   addMsg('user', fileBubble(kind, file.name, isImg ? URL.createObjectURL(file) : null));
-  (async () => {                                                      // keep a copy in Firebase Storage for History
+  (async () => {
     try {
       const ownerUid = user.uid;
       const id = await ensureChat(file.name);
@@ -652,14 +732,26 @@ function picked(file) {
   const reply = document.createElement('div');
   reply.append(t(isImg ? 'pic' : 'docr'));
   const chips = document.createElement('div'); chips.className = 'chips';
-  const tasks = isImg
-    ? [[t('desc'), 'Describe this picture in simple words for someone who cannot see it. Mention people, objects, colours and any text.', 'ask'],
-       [t('expl'), 'Explain what this picture shows in very simple words.', 'ask'],
-       [t('readT'), 'Read out all the text visible in this picture exactly as written. If there is no text, say so.', 'read']]
-    : [[t('readA'), 'Read this document.', 'read'], [t('expl'), 'Explain this document in very simple words.', 'ask']];
-  for (const [label, prompt, mode] of tasks) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-    b.onclick = () => runTask(file, label, prompt, mode); chips.appendChild(b);
+  if (isImg) {
+    pendingImage = file;
+    pendingImageOptions = chips;
+    const tasks = [
+      [t('desc'), 'Describe this image clearly for someone who cannot see it. Mention important objects, people, surroundings and visible text.'],
+      [t('expl'), 'Explain what is happening in this image in simple language.'],
+      [t('readT'), 'Read and transcribe all visible text in this image accurately.'],
+      [t('askImage'), 'Answer questions about this image.']
+    ];
+    for (const [label, instruction] of tasks) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.onclick = () => runImageRequest(instruction, instruction, label);
+      chips.appendChild(b);
+    }
+  } else {
+    const tasks = [[t('readA'), 'Read this document.', 'read'], [t('expl'), 'Explain this document in very simple words.', 'ask']];
+    for (const [label, prompt, mode] of tasks) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.onclick = () => runTask(file, label, prompt, mode); chips.appendChild(b);
+    }
   }
   reply.appendChild(chips); addMsg('bot', reply);
 }
@@ -670,7 +762,9 @@ $('cameraInput').onchange = (e) => { picked(e.target.files[0]); e.target.value =
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = $('msgInput').value.trim(); if (!text) return;
-  $('msgInput').value = ''; await say('user', text);
+  $('msgInput').value = '';
+  if (pendingImage) { await runImageRequest(text); return; }
+  await say('user', text);
   const wait = addMsg('bot', t('think'));
   try {
     const full = await streamJson('/api/chat', { messages: history.slice(-12) }, (txt) => { wait.textContent = txt; chat.scrollTop = chat.scrollHeight; });   // Cloudflare TEXT_MODEL
@@ -679,6 +773,7 @@ $('form').addEventListener('submit', async (e) => {
   catch (err) { wait.remove(); fail(err.message); }
 });
 
+updateAutoSpeakToggle();
 applyLang();
 </script>
 </body>
