@@ -832,33 +832,61 @@ function play(blob, text, speechToken) {
     const stillCurrent = () => speechToken === token;
     if (blob) {
       const url = (currentAudioUrl = URL.createObjectURL(blob)), a = (curAudio = new Audio(url));
-      let finished = false;
+      let finished = false, fallbackStarted = false, cancelActive = null;
       const finish = () => {
         if (finished) return;
         finished = true;
-        if (activeSpeechCancel === finish) activeSpeechCancel = null;
+        if (activeSpeechCancel === cancelActive) activeSpeechCancel = null;
         if (curAudio === a) curAudio = null;
         if (currentAudioUrl === url) currentAudioUrl = null;
         try { URL.revokeObjectURL(url); } catch (_) {}
         done();
       };
-      activeSpeechCancel = finish;
+      cancelActive = () => {
+        if (fallbackStarted && 'speechSynthesis' in window) {
+          try { speechSynthesis.cancel(); } catch (_) {}
+        }
+        finish();
+      };
+      activeSpeechCancel = cancelActive;
       const fallback = () => {
-        if (finished || !stillCurrent()) { finish(); return; }
-        try { a.pause(); } catch (_) {}
+        // play() rejection and media error can both fire for the same audio.
+        // Start browser speech only once, and do not let the old audio event
+        // release the queue while the fallback voice is still speaking.
+        if (finished || fallbackStarted) return;
+        if (!stillCurrent()) { finish(); return; }
+        fallbackStarted = true;
+        a.onended = a.onerror = null;
+        try {
+          a.pause();
+          a.removeAttribute('src');
+          a.load();
+        } catch (_) {}
         if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
-          const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
-          try { speechSynthesis.speak(u); } catch (_) { finish(); }
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = VOICE[lang].bcp;
+          u.onend = u.onerror = finish;
+          try {
+            if (stillCurrent()) speechSynthesis.speak(u);
+            else finish();
+          } catch (_) { finish(); }
         } else finish();
       };
-      a.onended = finish; a.onerror = fallback; a.play().catch(fallback);
+      a.onended = () => { if (!fallbackStarted) finish(); };
+      a.onerror = fallback;
+      a.play().catch(fallback);
     }
     else if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
       if (!stillCurrent()) { done(); return; }
       let finished = false;
       const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; done(); };
-      activeSpeechCancel = finish;
-      const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
+      activeSpeechCancel = () => {
+        try { speechSynthesis.cancel(); } catch (_) {}
+        finish();
+      };
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = VOICE[lang].bcp;
+      u.onend = u.onerror = finish;
       try { if (stillCurrent()) speechSynthesis.speak(u); else finish(); } catch (_) { finish(); }
     } else done();
   });
