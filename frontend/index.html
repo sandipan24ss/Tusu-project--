@@ -633,17 +633,46 @@ function addSpeechControl(messageEl) {
   messageEl.appendChild(controls);
 }
 function stopCurrentSpeech() {
+  // Invalidate in-flight synthesis and every queued speech part first.
   token++;
-  if (activeSpeechCancel) activeSpeechCancel();
-  if (curAudio) { curAudio.pause(); curAudio = null; }
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (activeSpeechCancel) {
+    const cancel = activeSpeechCancel;
+    activeSpeechCancel = null;
+    try { cancel(); } catch (_) {}
+  }
+  if (curAudio) {
+    const audio = curAudio;
+    curAudio = null;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.removeAttribute('src');
+      audio.load();
+    } catch (_) {}
+  }
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch (_) {}
+  }
   removeSpeechControls();
   busy = false;
 }
 function stopSpeaking() {
+  // Queued responses are discarded; they must never resume after an interruption.
   speechGeneration++;
   stopCurrentSpeech();
 }
+
+// Android may keep page audio alive when the app is backgrounded or
+// the soft keyboard takes focus. Treat those transitions as an explicit stop.
+function stopSpeechOnInterruption() {
+  stopSpeaking();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') stopSpeechOnInterruption();
+});
+window.addEventListener('pagehide', stopSpeechOnInterruption);
+window.addEventListener('blur', stopSpeechOnInterruption);
+$('msgInput').addEventListener('focus', stopSpeechOnInterruption);
 function play(blob, text) {
   return new Promise((done) => {
     if (blob) {
