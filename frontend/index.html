@@ -178,6 +178,71 @@
     .auth-switch{margin-top:0}
   }
 
+
+  /* Auth header: scale the complete top row with the viewport */
+  .auth .top{
+    display:grid;
+    grid-template-columns:10vw minmax(0,1fr) auto;
+    grid-template-areas:"logo name lang" ". speak speak";
+    align-items:center;
+    column-gap:2.4vw;
+    row-gap:1.2vh;
+    width:100%;
+    padding:0 0 1vh;
+  }
+  .auth .top .logo{
+    grid-area:logo;
+    width:10vw;
+    height:7vh;
+    max-width:46px;
+    max-height:46px;
+    min-width:34px;
+    min-height:34px;
+    border-radius:3vw;
+  }
+  .auth .top .logo svg{width:4.8vw;height:4.8vw;max-width:22px;max-height:22px}
+  .auth .top p{
+    grid-area:name;
+    min-width:0;
+    font-size:clamp(3.8vw,4.4vw,19px);
+    letter-spacing:-.2vw;
+  }
+  .auth .top .lang{
+    grid-area:lang;
+    width:25vw;
+    max-width:112px;
+    min-width:76px;
+    height:7vh;
+    min-height:34px;
+    max-height:42px;
+    padding:0 2.5vw;
+    font-size:clamp(3vw,3.4vw,14px);
+  }
+  .auth .top .speak-toggle{
+    grid-area:speak;
+    justify-self:end;
+    margin:0;
+    min-height:6.2vh;
+    max-height:38px;
+    padding:0 3.2vw;
+    font-size:clamp(2.8vw,3vw,12px);
+    border-radius:5vw;
+  }
+  @media(min-width:600px){
+    .auth .top{column-gap:14px;row-gap:8px}
+    .auth .top .logo{width:44px;height:44px;border-radius:14px}
+    .auth .top .logo svg{width:22px;height:22px}
+    .auth .top p{font-size:19px;letter-spacing:-.2px}
+    .auth .top .lang{width:112px;height:40px;padding:0 12px;font-size:14px}
+    .auth .top .speak-toggle{min-height:36px;padding:0 14px;font-size:12px;border-radius:999px}
+  }
+  @media(max-height:520px){
+    .auth .top{row-gap:.8vh}
+    .auth .top .logo{height:6vh;min-height:28px}
+    .auth .top .lang{height:6vh;min-height:28px}
+    .auth .top .speak-toggle{min-height:5.5vh}
+  }
+
 </style>
 </head>
 <body>
