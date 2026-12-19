@@ -662,17 +662,39 @@ let watchFrame = 0, watching = false;
 let browserRecognition = null, recognitionMode = false, recognitionRestartTimer = 0, recognitionStarting = false;
 
 function meaningfulUtterance(value) {
-  const text = String(value || '').trim().replace(/[\s.,!?;:।॥]+/g, ' ');
+  const text = String(value || '').normalize('NFKC').trim()
+    .replace(/[\\s.,!?;:।॥]+/g, ' ').toLocaleLowerCase();
   if (text.length < 2) return false;
-  const words = text.toLocaleLowerCase().split(' ').filter(Boolean);
-  const fillers = new Set(['um','uh','umm','uhh','hmm','hm','ah','er','erm','mm','উম','আহ','अह','उम','हम्म']);
-  if (!words.length || words.every((word) => fillers.has(word))) return false;
-  const shortCommands = new Set([
-    'ok','okay','yes','no','help','stop','start','read','repeat','explain','describe','hello','hi',
-    'হ্যাঁ','না','সাহায্য','থামো','শুরু','পড়ো','পড়ো','বলুন','হ্যালো',
-    'हाँ','नहीं','मदद','रुको','शुरू','पढ़ो','बताओ','नमस्ते'
+
+  const words = text.split(' ').filter(Boolean);
+  const fillers = new Set([
+    'um','uh','umm','uhh','hmm','hm','ah','er','erm','mm',
+    'উম','আহ','হুম','अह','उम','हम्म'
   ]);
-  if (words.length === 1 && (text.length <= 3 || fillers.has(words[0])) && !shortCommands.has(words[0])) return false;
+  if (!words.length || words.every((word) => fillers.has(word))) return false;
+
+  // Short, clear commands and conversational acknowledgements are valid alone.
+  const shortCommands = new Set([
+    'ok','okay','yes','no','help','stop','start','read','repeat','explain','describe',
+    'hello','hi','thanks','thankyou','sorry','continue','cancel','next','back',
+    'হ্যাঁ','না','সাহায্য','থামো','শুরু','পড়ো','পড়ো','বলুন','হ্যালো','ধন্যবাদ',
+    'हाँ','नहीं','मदद','रुको','शुरू','पढ़ो','बताओ','नमस्ते','धन्यवाद'
+  ]);
+  if (words.length === 1) return shortCommands.has(words[0]);
+
+  // Two-word phrases must contain a clear request/action or common response.
+  // This rejects isolated misheard fragments such as "David" or "unmeaning fuk".
+  if (words.length === 2) {
+    const intentWords = new Set([
+      'describe','read','explain','show','tell','find','open','close','stop','start',
+      'repeat','translate','summarize','help','what','why','how','where','when','who',
+      'this','that','it','please','thanks','thank','good','morning','evening','hello',
+      'বলো','দেখাও','পড়ো','পড়ো','ব্যাখ্যা','কী','কি','কেন','কোথায়','সাহায্য',
+      'बताओ','दिखाओ','पढ़ो','समझाओ','क्या','क्यों','कैसे','कहाँ','मदद'
+    ]);
+    return words.some((word) => intentWords.has(word));
+  }
+
   return true;
 }
 
