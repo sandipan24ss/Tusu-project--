@@ -58,6 +58,11 @@
   .chips button{min-height:40px;padding:0 14px;border:0;border-radius:999px;background:var(--tint);color:var(--td);font-weight:700;font-size:14px}
   .hitem{width:100%;text-align:left;padding:14px 16px;border:0;border-radius:18px;background:var(--card);box-shadow:var(--sh)}
   .hitem b{display:block}.hitem small{color:var(--muted)}
+  .history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 8px}
+  .history-head strong{font-size:14px}.history-head small{color:var(--muted)}
+  .history-row{display:flex;align-items:stretch;gap:8px}
+  .history-row .hitem{flex:1;min-width:0}
+  .delete-chat{flex:none;width:46px;border:0;border-radius:16px;background:#ffe6df;color:#a52e1a;font-weight:800}
   .empty{color:var(--muted);text-align:center;padding:30px 0}
 
   .composer{flex:none;padding:6px 0 10px}
@@ -131,7 +136,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getDatabase, ref as dbRef, get, set, update, push, query, orderByChild, limitToLast, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 /* ================= YOUR SETTINGS ================= */
 const CFG = {
@@ -179,6 +184,7 @@ const T = {
     mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
 };
 
+const MAX_CHATS = 50;
 const $ = (id) => document.getElementById(id);
 const fb = initializeApp(CFG.FIREBASE);
 const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
@@ -236,6 +242,10 @@ async function ensureChat(title) {
   if (chatId) return chatId; // Existing chat restored from Realtime Database.
 
   const ownerUid = user.uid;
+  const existing = await get(query(dbRef(db, `users/${ownerUid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
+  if (existing.exists() && Object.keys(existing.val()).length >= MAX_CHATS) {
+    throw new Error(`You have reached the limit of ${MAX_CHATS} saved chats. Delete an old chat from History before starting another.`);
+  }
   const chatRef = push(dbRef(db, `users/${ownerUid}/chats`));
   const id = chatRef.key;
   chatId = id;
@@ -324,6 +334,22 @@ function newChat() {
   showView('home');
 }
 
+async function beginNewChat() {
+  if (!user) return;
+  try {
+    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
+    const count = snap.exists() ? Object.keys(snap.val()).length : 0;
+    if (count >= MAX_CHATS) {
+      showView('history');
+      fail(`You have reached the limit of ${MAX_CHATS} saved chats. Delete an old chat from the list to create a new one.`);
+      return;
+    }
+    newChat();
+  } catch (e) {
+    fail(`Could not check your saved-chat limit. (${e.code || e.message || 'Database error'})`);
+  }
+}
+
 async function openChat(id) {
   if (!user) return;
   chat.innerHTML = '';
@@ -369,17 +395,49 @@ async function restoreLatestChat() {
   }
 }
 
+async function deleteChat(id) {
+  if (!user || !id) return;
+  const ownerUid = user.uid;
+  try {
+    const messagesSnap = await get(dbRef(db, `users/${ownerUid}/chats/${id}/messages`));
+    if (messagesSnap.exists()) {
+      const messages = Object.values(messagesSnap.val());
+      await Promise.all(messages.filter(m => (m.kind === 'image' || m.kind === 'file') && m.url)
+        .map(m => deleteObject(ref(storage, m.url)).catch(e => {
+          if (e.code !== 'storage/object-not-found') throw e;
+        })));
+    }
+    await set(dbRef(db, `users/${ownerUid}/chats/${id}`), null);
+    if (chatId === id) newChat();
+    await loadHistory();
+  } catch (e) {
+    fail(`Could not delete this chat. (${e.code || e.message || 'Database error'})`);
+  }
+}
+
 async function loadHistory() {
   const box = $('hist'); box.innerHTML = '';
   try {
-    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(50)));
-    if (!snap.exists()) { box.innerHTML = '<p class="empty"></p>'; box.firstChild.textContent = t('none'); return; }
+    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(MAX_CHATS)));
+    const count = snap.exists() ? Object.keys(snap.val()).length : 0;
+    const head = document.createElement('div'); head.className = 'history-head';
+    const title = document.createElement('strong'); title.textContent = 'Your chats';
+    const total = document.createElement('small'); total.textContent = `${count}/${MAX_CHATS} saved chats`;
+    head.append(title, total); box.appendChild(head);
+    if (!count) {
+      const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = t('none'); box.appendChild(empty); return;
+    }
     const chats = Object.entries(snap.val()).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
     chats.forEach(([id, c]) => {
+      const row = document.createElement('div'); row.className = 'history-row';
       const b = document.createElement('button'); b.className = 'hitem';
       const h = document.createElement('b'); h.textContent = c.title || 'Chat';
-      const s = document.createElement('small'); s.textContent = c.updatedAt ? new Date(c.updatedAt).toLocaleString(lang) : '';
-      b.append(h, s); b.onclick = () => openChat(id); box.appendChild(b);
+      const stamp = document.createElement('small'); stamp.textContent = c.updatedAt ? new Date(c.updatedAt).toLocaleString(lang) : '';
+      b.append(h, stamp); b.onclick = () => openChat(id);
+      const del = document.createElement('button'); del.className = 'delete-chat'; del.type = 'button';
+      del.textContent = 'Delete'; del.setAttribute('aria-label', `Delete chat ${c.title || 'Chat'}`);
+      del.onclick = () => deleteChat(id);
+      row.append(b, del); box.appendChild(row);
     });
   } catch (e) {
     box.innerHTML = '';
@@ -398,7 +456,7 @@ function showView(v) {
 }
 document.querySelectorAll('.nav button').forEach((b) => b.addEventListener('click', () => {
   const v = b.dataset.view;
-  if (v === 'new') newChat(); else if (v === 'out') signOut(auth); else showView(v);
+  if (v === 'new') beginNewChat(); else if (v === 'out') signOut(auth); else showView(v);
 }));
 
 /* ---------- talking to the backend ---------- */
