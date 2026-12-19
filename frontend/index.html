@@ -144,8 +144,7 @@ import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'http
 /* ================= YOUR SETTINGS ================= */
 const CFG = {
   API_BASE: 'https://tusu-project-gamma.vercel.app',
-  ELEVENLABS_API_KEY: '',             // Add this in your frontend deployment environment; never commit a secret here.
-  ELEVENLABS_VOICE_ID: 'JBFqnCBsd6RMkjVDRZzb',
+
   FIREBASE: {
     apiKey: 'AIzaSyAoiyOwBi0z2OSshP_GqBGDhjWnu8NxBFo',
     authDomain: 'infodustbin-1ba6c.firebaseapp.com',
@@ -161,9 +160,9 @@ const CFG = {
 
 // Per language: speech-to-text code, text-to-speech models (tried in order), browser voice
 const VOICE = {
-  en: { stt: 'en', tts: ['eleven_flash_v2_5'],              bcp: 'en-US' },
-  hi: { stt: 'hi', tts: ['eleven_flash_v2_5'],              bcp: 'hi-IN' },
-  bn: { stt: 'bn', tts: ['eleven_v4', 'eleven_v3'],         bcp: 'bn-BD' },  // Bengali needs the newer models
+  en: { stt: 'en', bcp: 'en-US' },
+  hi: { stt: 'hi', bcp: 'hi-IN' },
+  bn: { stt: 'bn', bcp: 'bn-BD' },
 };
 
 const T = {
@@ -503,24 +502,31 @@ async function streamJson(path, body, onText) {
 
 /* ---------- ElevenLabs: speech to text and text to speech ---------- */
 async function transcribe(blob) {
-  if (!CFG.ELEVENLABS_API_KEY) throw new Error(t('nokey'));
   const fd = new FormData();
-  fd.append('file', blob, 'speech'); fd.append('model_id', 'scribe_v2'); fd.append('language_code', VOICE[lang].stt);
-  const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': CFG.ELEVENLABS_API_KEY }, body: fd });
-  if (!r.ok) throw new Error(t('net'));
-  return ((await r.json()).text || '').trim();
+  fd.append('file', blob, 'speech.webm'); fd.append('lang', VOICE[lang].stt);
+  const headers = {};
+  if (user) headers.Authorization = 'Bearer ' + (await user.getIdToken());
+  let r;
+  try { r = await fetch(CFG.API_BASE + '/api/voice/transcribe', { method: 'POST', headers, body: fd }); }
+  catch (_) { throw new Error(t('net')); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || t('net'));
+  return (data.text || '').trim();
 }
 async function synth(text) {
-  if (!CFG.ELEVENLABS_API_KEY) return null;
-  for (const model_id of VOICE[lang].tts) {       // Bengali: Eleven v4, then v3
-    try {
-      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${CFG.ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
-        method: 'POST', headers: { 'xi-api-key': CFG.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model_id }),
-      });
-      if (r.ok) return await r.blob();
-    } catch (_) {}
+  const headers = { 'Content-Type': 'application/json' };
+  if (user) headers.Authorization = 'Bearer ' + (await user.getIdToken());
+  try {
+    const r = await fetch(CFG.API_BASE + '/api/voice/speak', { method: 'POST', headers, body: JSON.stringify({ text }) });
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      throw new Error(data.detail || t('net'));
+    }
+    return await r.blob();
+  } catch (e) {
+    if (e instanceof TypeError) return null;
+    throw e;
   }
-  return null;
 }
 let curAudio = null, token = 0;
 function stopSpeaking() { token++; if (curAudio) { curAudio.pause(); curAudio = null; } speechSynthesis.cancel(); }
