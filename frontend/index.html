@@ -639,7 +639,12 @@ async function speakNow(text, messageEl = null) {
   const parts = []; let cur = '';
   for (const s of clean.match(/[^.!?।]+[.!?।]*/g) || [clean]) { if (cur && (cur + s).length > 600) { parts.push(cur); cur = ''; } cur += s; }
   if (cur) parts.push(cur);
-  for (const p of parts.slice(0, 10)) { if (my !== token) return; await play(await synth(p), p); }
+  for (const p of parts.slice(0, 10)) {
+    if (my !== token) return;
+    const audio = await synth(p);
+    if (my !== token) return;
+    await play(audio, p);
+  }
   if (my === token) { busy = false; removeSpeechControls(); }
 }
 
@@ -649,7 +654,7 @@ let watchFrame = 0, watching = false;
 let browserRecognition = null, recognitionMode = false, recognitionRestartTimer = 0, recognitionStarting = false;
 
 function meaningfulUtterance(value) {
-  const text = String(value || '').trim().replace(/[\\s.,!?;:।॥]+/g, ' ');
+  const text = String(value || '').trim().replace(/[\s.,!?;:।॥]+/g, ' ');
   if (text.length < 2) return false;
   const words = text.toLocaleLowerCase().split(' ').filter(Boolean);
   const fillers = new Set(['um','uh','umm','uhh','hmm','hm','ah','er','erm','mm','উম','আহ','अह','उम','हम्म']);
