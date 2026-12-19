@@ -523,10 +523,7 @@ async function synth(text) {
       throw new Error(data.detail || t('net'));
     }
     return await r.blob();
-  } catch (e) {
-    if (e instanceof TypeError) return null;
-    throw e;
-  }
+  } catch (_) { return null; }
 }
 let curAudio = null, token = 0;
 function stopSpeaking() { token++; if (curAudio) { curAudio.pause(); curAudio = null; } speechSynthesis.cancel(); }
