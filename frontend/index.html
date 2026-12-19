@@ -582,8 +582,13 @@ function play(blob, text) {
       };
       a.onended = finish; a.onerror = fallback; a.play().catch(fallback);
     }
-    else if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = done; try { speechSynthesis.speak(u); } catch (_) { done(); } }
-    else done();
+    else if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      let finished = false;
+      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; done(); };
+      activeSpeechCancel = finish;
+      const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
+      try { speechSynthesis.speak(u); } catch (_) { finish(); }
+    } else done();
   });
 }
 function speak(text) {
