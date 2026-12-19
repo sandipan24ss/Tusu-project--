@@ -568,7 +568,7 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0;
+let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
 function removeSpeechControls() {
   document.querySelectorAll('.msg-speech-controls').forEach((node) => node.remove());
 }
@@ -627,7 +627,15 @@ function play(blob, text) {
 }
 function speak(text, messageEl = null) {
   const generation = speechGeneration;
-  const task = () => generation === speechGeneration ? speakNow(text, messageEl) : Promise.resolve();
+  pendingSpeechCount++;
+  const task = async () => {
+    try {
+      if (generation === speechGeneration) await speakNow(text, messageEl);
+    } finally {
+      pendingSpeechCount = Math.max(0, pendingSpeechCount - 1);
+      if (!pendingSpeechCount && recognitionMode && listening && !busy) scheduleRecognitionRestart();
+    }
+  };
   const queued = speechQueue.then(task, task);
   speechQueue = queued.catch(() => {});
   return queued;
@@ -669,7 +677,7 @@ function meaningfulUtterance(value) {
 }
 
 function scheduleRecognitionRestart() {
-  if (!recognitionMode || !listening || busy || recognitionRestartTimer) return;
+  if (!recognitionMode || !listening || busy || pendingSpeechCount > 0 || recognitionRestartTimer) return;
   recognitionRestartTimer = setTimeout(() => {
     recognitionRestartTimer = 0;
     startBrowserRecognition();
