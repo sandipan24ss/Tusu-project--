@@ -5,9 +5,8 @@ main.py: receives requests, checks the login, and hands each one to the right fi
     chat_ai.py  typed chat (TEXT_MODEL) and spoken chat (VOICE_MODEL), streamed
     file_ai.py  pictures (VISION_MODEL) and documents (DOC_MODEL)
 
-Install:  pip install fastapi "uvicorn[standard]" httpx python-multipart python-dotenv google-auth requests cachecontrol
+Install:  pip install -r requirements.txt
 Develop:  uvicorn main:app --reload
-Live:     uvicorn main:app --workers 4
 
 Required deployment environment:
   CF_ACCOUNT_ID=your_cloudflare_account_id
@@ -19,20 +18,12 @@ Built-in model defaults (no model env vars required):
   VISION_MODEL=@cf/meta/llama-3.2-11b-vision-instruct
   DOC_MODEL=@cf/openai/gpt-oss-120b
 
-Optional model overrides:
-  TEXT_MODEL=...
-  VOICE_MODEL=...
-  VISION_MODEL=...
-  DOC_MODEL=...
-  TEXT_MODEL_BN=...   # same pattern for VOICE_MODEL_BN, DOC_MODEL_BN, etc.
-
 Optional authentication and browser settings:
   FIREBASE_PROJECT_ID=your_firebase_project_id
   ALLOWED_ORIGINS=https://your-frontend.example
 """
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Optional
 
 import cachecontrol
@@ -40,7 +31,6 @@ import requests
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from google.auth.transport import requests as g_requests
 from google.oauth2 import id_token
 
@@ -59,7 +49,7 @@ async def lifespan(app: FastAPI):
     await chat_ai.client.aclose()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Tusu AI API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("ALLOWED_ORIGINS", "*").split(","),
@@ -77,6 +67,20 @@ def current_user(authorization: Optional[str] = Header(None)):
         return id_token.verify_firebase_token(authorization[7:], _certs, audience=PROJECT)
     except Exception:
         raise HTTPException(401, "Your session has expired. Please sign in again.")
+
+
+@app.get("/")
+def home():
+    return {
+        "name": "Tusu AI",
+        "status": "online",
+        "docs": "/docs",
+    }
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.post("/api/chat")
@@ -98,8 +102,3 @@ async def file_task(
     user=Depends(current_user),
 ):
     return await file_ai.handle_file(file, task, mode, lang)
-
-
-@app.get("/")
-def home():
-    return FileResponse(Path(__file__).with_name("index.html"))
