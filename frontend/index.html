@@ -225,6 +225,8 @@ const t = (k) => T.en[k] || k;
 /* ---------- response language only ---------- */
 function applyLang() {
   document.documentElement.lang = 'en';
+  document.querySelectorAll('[data-i]').forEach((e) => { if (T.en[e.dataset.i]) e.textContent = T.en[e.dataset.i]; });
+  document.querySelectorAll('[data-ph]').forEach((e) => { if (T.en[e.dataset.ph]) e.placeholder = T.en[e.dataset.ph]; });
   document.querySelectorAll('.langSel').forEach((s) => (s.value = lang));
   voiceUi();
 }
@@ -563,8 +565,8 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve();
-function stopSpeaking() { token++; if (activeSpeechCancel) activeSpeechCancel(); if (curAudio) { curAudio.pause(); curAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0;
+function stopSpeaking() { speechGeneration++; token++; busy = false; if (activeSpeechCancel) activeSpeechCancel(); if (curAudio) { curAudio.pause(); curAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 function play(blob, text) {
   return new Promise((done) => {
     if (blob) {
@@ -592,7 +594,8 @@ function play(blob, text) {
   });
 }
 function speak(text) {
-  const task = () => speakNow(text);
+  const generation = speechGeneration;
+  const task = () => generation === speechGeneration ? speakNow(text) : Promise.resolve();
   const queued = speechQueue.then(task, task);
   speechQueue = queued.catch(() => {});
   return queued;
