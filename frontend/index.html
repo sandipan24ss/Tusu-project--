@@ -62,7 +62,7 @@
   .history-head strong{font-size:14px}.history-head small{color:var(--muted)}
   .history-row{display:flex;align-items:stretch;gap:8px}
   .history-row .hitem{flex:1;min-width:0}
-  .delete-chat{flex:none;width:46px;border:0;border-radius:16px;background:#ffe6df;color:#a52e1a;font-weight:800}
+  .delete-chat{flex:none;width:48px;min-width:48px;min-height:68px;border:1px solid #f4c9c1;border-radius:16px;background:#fff5f2;color:#a52e1a;display:grid;place-items:center;transition:background .15s,border-color .15s,transform .15s}.delete-chat:active{background:#ffe6df;transform:scale(.96)}.delete-chat:disabled{opacity:.55;cursor:wait}.delete-chat svg{width:20px;height:20px}.delete-chat span{font-size:10px;font-weight:800;line-height:1}
   .empty{color:var(--muted);text-align:center;padding:30px 0}
 
   .composer{flex:none;padding:6px 0 10px}
@@ -395,23 +395,38 @@ async function restoreLatestChat() {
   }
 }
 
-async function deleteChat(id) {
-  if (!user || !id) return;
+async function deleteChat(id, button) {
+  if (!user || !id || button?.disabled) return;
   const ownerUid = user.uid;
+  const title = button?.dataset.title || 'this conversation';
+  if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+  if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   try {
+    // Delete the database record first. A Storage cleanup permission error must
+    // never prevent the user from removing the conversation from History.
+    const chatPath = dbRef(db, `users/${ownerUid}/chats/${id}`);
     const messagesSnap = await get(dbRef(db, `users/${ownerUid}/chats/${id}/messages`));
-    if (messagesSnap.exists()) {
-      const messages = Object.values(messagesSnap.val());
-      await Promise.all(messages.filter(m => (m.kind === 'image' || m.kind === 'file') && m.url)
-        .map(m => deleteObject(ref(storage, m.url)).catch(e => {
-          if (e.code !== 'storage/object-not-found') throw e;
-        })));
-    }
-    await set(dbRef(db, `users/${ownerUid}/chats/${id}`), null);
+    await set(chatPath, null);
     if (chatId === id) newChat();
     await loadHistory();
+    if (messagesSnap.exists()) {
+      const files = Object.values(messagesSnap.val())
+        .filter(m => (m.kind === 'image' || m.kind === 'file') && m.url);
+      const cleanup = await Promise.allSettled(files.map(m => deleteObject(ref(storage, m.url))));
+      const failed = cleanup.filter(x => x.status === 'rejected' && x.reason?.code !== 'storage/object-not-found').length;
+      if (failed) {
+        const note = document.createElement('p');
+        note.className = 'empty';
+        note.textContent = 'Conversation deleted. Some uploaded files could not be removed from Storage.';
+        $('hist').appendChild(note);
+      }
+    }
   } catch (e) {
-    fail(`Could not delete this chat. (${e.code || e.message || 'Database error'})`);
+    if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+    const note = document.createElement('p');
+    note.className = 'empty';
+    note.textContent = `Could not delete this chat. (${e.code || e.message || 'Database error'})`;
+    $('hist').appendChild(note);
   }
 }
 
@@ -435,8 +450,10 @@ async function loadHistory() {
       const stamp = document.createElement('small'); stamp.textContent = c.updatedAt ? new Date(c.updatedAt).toLocaleString(lang) : '';
       b.append(h, stamp); b.onclick = () => openChat(id);
       const del = document.createElement('button'); del.className = 'delete-chat'; del.type = 'button';
-      del.textContent = 'Delete'; del.setAttribute('aria-label', `Delete chat ${c.title || 'Chat'}`);
-      del.onclick = () => deleteChat(id);
+      del.dataset.title = c.title || 'Chat';
+      del.setAttribute('aria-label', `Delete chat ${c.title || 'Chat'}`);
+      del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg><span>DELETE</span>';
+      del.onclick = () => deleteChat(id, del);
       row.append(b, del); box.appendChild(row);
     });
   } catch (e) {
