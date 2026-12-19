@@ -9,7 +9,7 @@
   FIREBASE RULES (paste in the Firebase console so people only see their own data)
   Firestore:  match /users/{uid}/{document=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
   Storage:    match /users/{uid}/{allPaths=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
-  Also enable Email/Password and Google under Authentication, and create a Firestore database and a Storage bucket.
+  Enable Email/Password under Authentication, and create a Firestore database and a Storage bucket.
 -->
 <style>
   :root{--bg:#f2f7f8;--card:#fff;--ink:#16232f;--muted:#5b6b78;--teal:#12a594;--td:#0b7f72;--tint:#dff5f1;--sh:0 6px 20px rgba(31,70,90,.09)}
@@ -89,7 +89,6 @@
   <p class="err-line" id="authErr" role="alert"></p>
   <button class="btn" id="loginBtn" data-i="login"></button>
   <button class="btn alt" id="signupBtn" data-i="signup"></button>
-  <button class="btn ghost" id="googleBtn" data-i="google"></button>
 </main>
 
 <!-- ============ APP ============ -->
@@ -130,16 +129,24 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, addDoc, setDoc, getDocs, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 /* ================= YOUR SETTINGS ================= */
 const CFG = {
-  API_BASE: '',                       // '' when main.py serves this page; otherwise your backend URL
-  ELEVENLABS_API_KEY: '',             // see the note in the chat about keeping this key safe
+  API_BASE: 'https://tusu-project-gamma.vercel.app',
+  ELEVENLABS_API_KEY: '',             // Add this in your frontend deployment environment; never commit a secret here.
   ELEVENLABS_VOICE_ID: 'JBFqnCBsd6RMkjVDRZzb',
-  FIREBASE: { apiKey: '', authDomain: '', projectId: '', storageBucket: '', messagingSenderId: '', appId: '' },
+  FIREBASE: {
+    apiKey: 'AIzaSyAoiyOwBi0z2OSshP_GqBGDhjWnu8NxBFo',
+    authDomain: 'infodustbin-1ba6c.firebaseapp.com',
+    projectId: 'infodustbin-1ba6c',
+    storageBucket: 'infodustbin-1ba6c.firebasestorage.app',
+    messagingSenderId: '739532315039',
+    appId: '1:739532315039:web:b7b96386f9047e69a345aa',
+    measurementId: 'G-88VH16HPQ6'
+  },
 };
 /* ================================================== */
 
@@ -151,19 +158,19 @@ const VOICE = {
 };
 
 const T = {
-  en: { welcome:'Sign in to continue', email:'Email', pass:'Password', login:'Log in', signup:'Create account', google:'Continue with Google',
+  en: { welcome:'Sign in to continue', email:'Email', pass:'Password', login:'Log in', signup:'Create account',
     listening:'Listening', off:'Mic is off', speak:'Just speak naturally.', tap:'Tap the mic to start.', pause:'Pause', start:'Start',
     ph:'Type your message', hello:'Hi! Tap the mic and speak, type a message, or add a picture or document.', think:'Thinking…', work:'Working on it…', hear:'Listening to what you said…',
     desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'Your picture is ready. What would you like me to do with it?', docr:'Your document is ready. What would you like me to do with it?',
     home:'Home', hist:'History', newc:'New chat', out:'Sign out', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
     mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
-  bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন', google:'গুগল দিয়ে চালিয়ে যান',
+  bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন',
     listening:'শুনছি', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
     ph:'আপনার বার্তা লিখুন', hello:'হ্যালো! মাইকে ট্যাপ করে কথা বলুন, বার্তা লিখুন, অথবা ছবি বা ডকুমেন্ট যোগ করুন।', think:'ভাবছি…', work:'কাজ করছি…', hear:'আপনার কথা শুনছি…',
     desc:'বর্ণনা করুন', expl:'সহজ করে বোঝান', readT:'লেখা পড়ুন', readA:'জোরে পড়ুন', pic:'আপনার ছবি প্রস্তুত। আমি এটি দিয়ে কী করব?', docr:'আপনার ডকুমেন্ট প্রস্তুত। আমি এটি দিয়ে কী করব?',
     home:'হোম', hist:'ইতিহাস', newc:'নতুন চ্যাট', out:'সাইন আউট', none:'এখনও কোনো চ্যাট সংরক্ষিত নেই।', authErr:'সাইন ইন করা যায়নি। ইমেইল ও পাসওয়ার্ড দেখুন।',
     mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
-  hi: { welcome:'जारी रखने के लिए साइन इन करें', email:'ईमेल', pass:'पासवर्ड', login:'लॉग इन', signup:'खाता बनाएँ', google:'Google से जारी रखें',
+  hi: { welcome:'जारी रखने के लिए साइन इन करें', email:'ईमेल', pass:'पासवर्ड', login:'लॉग इन', signup:'खाता बनाएँ',
     listening:'सुन रहा हूँ', off:'माइक बंद है', speak:'बस सामान्य रूप से बोलिए।', tap:'शुरू करने के लिए माइक दबाएँ।', pause:'रोकें', start:'शुरू',
     ph:'अपना संदेश लिखें', hello:'नमस्ते! माइक दबाकर बोलिए, संदेश लिखिए, या कोई तस्वीर या दस्तावेज़ जोड़िए।', think:'सोच रहा हूँ…', work:'काम हो रहा है…', hear:'आपकी बात सुन रहा हूँ…',
     desc:'वर्णन करें', expl:'आसान भाषा में समझाएँ', readT:'लिखा हुआ पढ़ें', readA:'ज़ोर से पढ़ें', pic:'आपकी तस्वीर तैयार है। मैं इसके साथ क्या करूँ?', docr:'आपका दस्तावेज़ तैयार है। मैं इसके साथ क्या करूँ?',
@@ -196,7 +203,6 @@ const authError = (e) => ($('authErr').textContent = e && e.code === 'auth/weak-
 const creds = () => [auth, $('email').value.trim(), $('password').value];
 $('loginBtn').onclick = () => signInWithEmailAndPassword(...creds()).catch(authError);
 $('signupBtn').onclick = () => createUserWithEmailAndPassword(...creds()).catch(authError);
-$('googleBtn').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(authError);
 
 onAuthStateChanged(auth, (u) => {
   user = u;
