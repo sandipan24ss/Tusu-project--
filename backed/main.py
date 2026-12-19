@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
     await chat_ai.client.aclose()
 
 
-app = FastAPI(title="Tusu AI API", version="1.0.0")
+app = FastAPI(title="Tusu AI API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("ALLOWED_ORIGINS", "*").split(","),
