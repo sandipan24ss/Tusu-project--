@@ -124,10 +124,12 @@
     width:100%;
     max-width:460px;
     min-height:100svh;
-    padding:clamp(20px,4.5vh,40px) clamp(18px,5vw,26px) max(22px,env(safe-area-inset-bottom));
-    gap:clamp(13px,2.2vh,20px);
-    justify-content:center;
+    padding:max(16px,env(safe-area-inset-top)) clamp(18px,5vw,26px) max(16px,env(safe-area-inset-bottom));
+    gap:14px;
+    justify-content:space-between;
   }
+  .auth-content{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(13px,2.2vh,20px)}
+  .auth-switch{flex:none;padding:12px 0 2px;border-top:1px solid #e4edef}
   .auth .top{
     display:grid;
     grid-template-columns:44px minmax(0,1fr) auto;
@@ -155,12 +157,12 @@
     border-radius:14px;
     font-size:clamp(15px,3.9vw,16px);
   }
-  .auth .btn{min-height:clamp(49px,6.5vh,56px);border-radius:14px;font-size:15px}
-  .auth-actions{gap:10px;margin-top:2px}
+  .auth .btn{width:100%;min-width:0;min-height:clamp(46px,6vh,52px);padding:0 8px;border-radius:13px;font-size:clamp(13px,3.5vw,14px);white-space:normal;line-height:1.2}
+  .auth-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:2px}
   .auth-switch{font-size:12px;line-height:1.5}
   .err-line{font-size:12px;min-height:16px}
   @media(max-width:380px){
-    .auth{padding-left:18px;padding-right:18px;gap:13px}
+    .auth{padding-left:18px;padding-right:18px;gap:10px}
     .auth-intro{padding-top:2px}
     .auth .auth-intro h1{font-size:clamp(28px,8vw,31px)}
     .auth-form{gap:10px}
@@ -172,7 +174,7 @@
     .auth-subtitle{margin-top:6px}
     .auth-form{gap:8px;margin-top:0}
     .auth-input-wrap .field{height:46px}
-    .auth .btn{min-height:46px}
+    .auth .btn{min-height:44px}
     .auth-switch{margin-top:0}
   }
 
@@ -188,6 +190,7 @@
     <button class="speak-toggle" id="autoSpeakToggle" type="button" aria-pressed="false">Auto speak: Off</button>
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </div>
+  <div class="auth-content">
   <section class="auth-intro">
     <p class="auth-kicker">Accessible AI assistant</p>
     <h1 data-i="welcome"></h1>
@@ -202,6 +205,7 @@
       <button class="btn alt" id="signupBtn" type="button" data-i="signup"></button>
     </div>
   </form>
+  </div>
   <p class="auth-switch">Your conversations stay in your personal Tusu space.</p>
 </main>
 
@@ -209,7 +213,7 @@
 <main class="app paused" id="app" hidden>
   <header class="top">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg></div>
-    <p>Accessible Everything</p>
+    <p>Tusu AI</p>
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </header>
 
@@ -669,7 +673,7 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
+let curAudio = null, currentAudioUrl = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
 function removeSpeechControls() {
   document.querySelectorAll('.msg-speech-controls').forEach((node) => node.remove());
   document.querySelectorAll('.msg[data-speaking="true"]').forEach((node) => node.removeAttribute('data-speaking'));
@@ -705,8 +709,15 @@ function stopCurrentSpeech() {
       audio.pause();
       audio.currentTime = 0;
       audio.removeAttribute('src');
+      audio.srcObject = null;
       audio.load();
     } catch (_) {}
+  }
+  // Revoke the temporary TTS object URL immediately; Stop must discard the audio,
+  // not leave a playable media resource behind.
+  if (currentAudioUrl) {
+    try { URL.revokeObjectURL(currentAudioUrl); } catch (_) {}
+    currentAudioUrl = null;
   }
 
   if (activeSpeechCancel) {
@@ -719,6 +730,11 @@ function stopCurrentSpeech() {
   }
   if (navigator.mediaSession) {
     try { navigator.mediaSession.playbackState = 'none'; } catch (_) {}
+  }
+  // Cancel browser speech again after detaching the media element, covering Android's
+  // delayed fallback callbacks and notification-session playback.
+  if ('speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch (_) {}
   }
   removeSpeechControls();
   busy = false;
@@ -746,15 +762,24 @@ if (navigator.mediaSession && typeof navigator.mediaSession.setActionHandler ===
     try { navigator.mediaSession.setActionHandler(action, stopSpeaking); } catch (_) {}
   }
 }
-function play(blob, text) {
+function play(blob, text, speechToken) {
   return new Promise((done) => {
+    const stillCurrent = () => speechToken === token;
     if (blob) {
-      const url = URL.createObjectURL(blob), a = (curAudio = new Audio(url));
+      const url = (currentAudioUrl = URL.createObjectURL(blob)), a = (curAudio = new Audio(url));
       let finished = false;
-      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; if (curAudio === a) curAudio = null; URL.revokeObjectURL(url); done(); };
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (activeSpeechCancel === finish) activeSpeechCancel = null;
+        if (curAudio === a) curAudio = null;
+        if (currentAudioUrl === url) currentAudioUrl = null;
+        try { URL.revokeObjectURL(url); } catch (_) {}
+        done();
+      };
       activeSpeechCancel = finish;
       const fallback = () => {
-        if (finished) return;
+        if (finished || !stillCurrent()) { finish(); return; }
         try { a.pause(); } catch (_) {}
         if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
           const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
@@ -764,11 +789,12 @@ function play(blob, text) {
       a.onended = finish; a.onerror = fallback; a.play().catch(fallback);
     }
     else if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      if (!stillCurrent()) { done(); return; }
       let finished = false;
       const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; done(); };
       activeSpeechCancel = finish;
       const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
-      try { speechSynthesis.speak(u); } catch (_) { finish(); }
+      try { if (stillCurrent()) speechSynthesis.speak(u); else finish(); } catch (_) { finish(); }
     } else done();
   });
 }
@@ -805,7 +831,8 @@ async function speakNow(text, messageEl = null) {
       if (my !== token) return;
       const audio = await synth(part);
       if (my !== token) return;
-      await play(audio, part);
+      if (my !== token) return;
+      await play(audio, part, my);
     }
   } finally {
     if (my === token) {
