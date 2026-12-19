@@ -205,10 +205,15 @@ const creds = () => [auth, $('email').value.trim(), $('password').value];
 $('loginBtn').onclick = () => signInWithEmailAndPassword(...creds()).catch(authError);
 $('signupBtn').onclick = () => createUserWithEmailAndPassword(...creds()).catch(authError);
 
-onAuthStateChanged(auth, (u) => {
+onAuthStateChanged(auth, async (u) => {
   user = u;
   $('auth').hidden = !!u; $('app').hidden = !u;
-  if (u) { newChat(); } else { setListening(false); }
+  if (u) {
+    await restoreLatestChat();
+  } else {
+    chatId = null; chatReady = null; history.length = 0;
+    setListening(false);
+  }
 });
 
 /* ---------- chat + saving to Firebase ---------- */
@@ -222,22 +227,81 @@ function addMsg(role, content) {
 }
 const remember = (role, text) => history.push({ role, content: String(text).slice(0, 1500) });
 
+let chatReady = null;
+let saveQueue = Promise.resolve();
+
 async function ensureChat(title) {
-  if (chatId) return;
-  const chatRef = push(dbRef(db, `users/${user.uid}/chats`));
-  chatId = chatRef.key;
-  await set(chatRef, { title: String(title).slice(0, 40), lang, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-}
-async function save(m) {                     // never blocks the chat if Firebase is not ready
+  if (!user) throw new Error('Please sign in before saving a chat.');
+  if (chatReady) return chatReady;
+  if (chatId) return chatId; // Existing chat restored from Realtime Database.
+
+  const ownerUid = user.uid;
+  const chatRef = push(dbRef(db, `users/${ownerUid}/chats`));
+  const id = chatRef.key;
+  chatId = id;
+
+  const creation = (async () => {
+    await set(chatRef, {
+      title: String(title).slice(0, 40),
+      lang,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return id;
+  })();
+  chatReady = creation;
   try {
-    await ensureChat(m.text || m.name || 'Chat');
-    const messagesRef = dbRef(db, `users/${user.uid}/chats/${chatId}/messages`);
-    await set(push(messagesRef), { ...m, createdAt: serverTimestamp() });
-    await update(dbRef(db, `users/${user.uid}/chats/${chatId}`), { updatedAt: serverTimestamp() });
-  } catch (e) { console.warn('Could not save:', e); }
+    return await creation;
+  } catch (e) {
+    if (chatId === id && chatReady === creation) {
+      chatId = null;
+      chatReady = null;
+    }
+    throw e;
+  }
 }
-function say(role, text) { const el = addMsg(role, text); remember(role === 'user' ? 'user' : 'assistant', text); save({ role, kind: 'text', text }); return el; }
-function botDone(el, text) { el.textContent = text; remember('assistant', text); save({ role: 'bot', kind: 'text', text }); }
+
+async function writeMessage(ownerUid, id, message) {
+  const write = saveQueue.catch(() => {}).then(async () => {
+    if (!user || user.uid !== ownerUid) throw new Error('Your sign-in changed before this message could be saved.');
+    const messagesRef = dbRef(db, `users/${ownerUid}/chats/${id}/messages`);
+    await set(push(messagesRef), { ...message, createdAt: serverTimestamp() });
+    await update(dbRef(db, `users/${ownerUid}/chats/${id}`), { updatedAt: serverTimestamp() });
+  });
+  saveQueue = write;
+  await write;
+}
+
+async function save(message) {
+  const ownerUid = user?.uid;
+  if (!ownerUid) throw new Error('Please sign in before saving a chat.');
+  const id = await ensureChat(message.text || message.name || 'Chat');
+  await writeMessage(ownerUid, id, message);
+}
+
+async function persistSafely(message) {
+  try {
+    await save(message);
+    return true;
+  } catch (e) {
+    console.error('Tusu chat persistence failed:', e);
+    fail(`This message could not be saved. Check your Realtime Database rules and connection, then try again. (${e.code || e.message || 'Database error'})`);
+    return false;
+  }
+}
+
+async function say(role, text) {
+  const el = addMsg(role, text);
+  remember(role === 'user' ? 'user' : 'assistant', text);
+  await persistSafely({ role, kind: 'text', text });
+  return el;
+}
+
+async function botDone(el, text) {
+  el.textContent = text;
+  remember('assistant', text);
+  await persistSafely({ role: 'bot', kind: 'text', text });
+}
 const fail = (m) => addMsg('err', m);
 
 function fileBubble(kind, name, url) {
@@ -251,17 +315,58 @@ function fileBubble(kind, name, url) {
   return wrap;
 }
 
-function newChat() { chatId = null; history.length = 0; chat.innerHTML = ''; addMsg('bot', t('hello')); showView('home'); }
+function newChat() {
+  chatId = null;
+  chatReady = null;
+  history.length = 0;
+  chat.innerHTML = '';
+  addMsg('bot', t('hello'));
+  showView('home');
+}
 
 async function openChat(id) {
-  chat.innerHTML = ''; history.length = 0; chatId = id;
-  const snap = await get(dbRef(db, `users/${user.uid}/chats/${id}/messages`));
-  const messages = snap.exists() ? Object.values(snap.val()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
-  messages.forEach((m) => {
-    if (m.kind === 'image' || m.kind === 'file') addMsg('user', fileBubble(m.kind, m.name, m.url));
-    else { addMsg(m.role === 'user' ? 'user' : 'bot', m.text); remember(m.role === 'user' ? 'user' : 'assistant', m.text); }
-  });
-  showView('home');
+  if (!user) return;
+  chat.innerHTML = '';
+  history.length = 0;
+  chatId = id;
+  chatReady = null;
+  try {
+    const snap = await get(dbRef(db, `users/${user.uid}/chats/${id}/messages`));
+    const messages = snap.exists()
+      ? Object.values(snap.val()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      : [];
+    messages.forEach((m) => {
+      if (m.kind === 'image' || m.kind === 'file') {
+        addMsg('user', fileBubble(m.kind, m.name, m.url));
+      } else {
+        addMsg(m.role === 'user' ? 'user' : 'bot', m.text || '');
+        remember(m.role === 'user' ? 'user' : 'assistant', m.text || '');
+      }
+    });
+    showView('home');
+  } catch (e) {
+    fail(`Could not open this conversation. (${e.code || e.message || 'Database error'})`);
+    showView('home');
+  }
+}
+
+async function restoreLatestChat() {
+  if (!user) return;
+  try {
+    const chatsRef = dbRef(db, `users/${user.uid}/chats`);
+    const snap = await get(query(chatsRef, orderByChild('updatedAt'), limitToLast(1)));
+    if (!snap.exists()) {
+      newChat();
+      return;
+    }
+    const [latest] = Object.entries(snap.val()).sort((a, b) =>
+      (b[1].updatedAt || 0) - (a[1].updatedAt || 0)
+    );
+    await openChat(latest[0]);
+  } catch (e) {
+    newChat();
+    fail(`Could not restore your saved chats. Check Realtime Database rules and connection. (${e.code || e.message || 'Database error'})`);
+  }
 }
 
 async function loadHistory() {
@@ -276,7 +381,13 @@ async function loadHistory() {
       const s = document.createElement('small'); s.textContent = c.updatedAt ? new Date(c.updatedAt).toLocaleString(lang) : '';
       b.append(h, s); b.onclick = () => openChat(id); box.appendChild(b);
     });
-  } catch (e) { box.innerHTML = '<p class="empty"></p>'; box.firstChild.textContent = t('none'); }
+  } catch (e) {
+    box.innerHTML = '';
+    const message = document.createElement('p');
+    message.className = 'empty';
+    message.textContent = `Could not load chat history. Check Realtime Database rules and connection. (${e.code || e.message || 'Database error'})`;
+    box.appendChild(message);
+  }
 }
 
 function showView(v) {
@@ -392,7 +503,7 @@ async function handleVoice(blob) {
     const heard = await transcribe(blob);                       // ElevenLabs Scribe
     wait.remove();
     if (!heard) { busy = false; return; }
-    say('user', heard);
+    await say('user', heard);
     const w2 = addMsg('bot', t('think'));
     const my = ++token; let spoken = 0, chain = Promise.resolve();
     const queue = (s) => { const p = synth(s); chain = chain.then(async () => { if (my === token) await play(await p, s); }); };
@@ -402,7 +513,7 @@ async function handleVoice(blob) {
       while ((m = re.exec(rest))) end = m.index + m[0].length;
       if (end) { queue(rest.slice(0, end).trim()); spoken += end; }   // ElevenLabs speaks each finished sentence
     });
-    botDone(w2, full);
+    await botDone(w2, full);
     if (full.slice(spoken).trim()) queue(full.slice(spoken).trim());
     await chain;
   } catch (e) { wait.remove(); fail(e.message); }
@@ -433,14 +544,14 @@ async function shrink(file) {
   } catch (_) { return file; }
 }
 async function runTask(file, label, prompt, mode) {
-  say('user', label + ': ' + file.name);
+  await say('user', label + ': ' + file.name);
   const wait = addMsg('bot', t('work'));
   try {
     const fd = new FormData();
     fd.append('file', file.type.startsWith('image/') ? await shrink(file) : file, file.name);
     fd.append('task', prompt); fd.append('mode', mode); fd.append('lang', lang);
     const r = await api('/api/file', { method: 'POST', body: fd });    // Cloudflare VISION_MODEL or DOC_MODEL
-    botDone(wait, r.reply);
+    await botDone(wait, r.reply);
     if (mode === 'read') speak(r.reply);
   } catch (e) { wait.remove(); fail(e.message); }
 }
@@ -450,11 +561,15 @@ function picked(file) {
   addMsg('user', fileBubble(kind, file.name, isImg ? URL.createObjectURL(file) : null));
   (async () => {                                                      // keep a copy in Firebase Storage for History
     try {
-      await ensureChat(file.name);
-      const r = ref(storage, `users/${user.uid}/chats/${chatId}/${Date.now()}_${file.name}`);
+      const ownerUid = user.uid;
+      const id = await ensureChat(file.name);
+      const r = ref(storage, `users/${ownerUid}/chats/${id}/${Date.now()}_${file.name}`);
       await uploadBytes(r, file);
-      save({ role: 'user', kind, name: file.name, url: await getDownloadURL(r) });
-    } catch (e) { console.warn('Could not upload:', e); }
+      await writeMessage(ownerUid, id, { role: 'user', kind, name: file.name, url: await getDownloadURL(r) });
+    } catch (e) {
+      console.error('Could not upload or save file:', e);
+      fail(`The file could not be saved. (${e.code || e.message || 'Upload error'})`);
+    }
   })();
 
   const reply = document.createElement('div');
@@ -478,11 +593,11 @@ $('cameraInput').onchange = (e) => { picked(e.target.files[0]); e.target.value =
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = $('msgInput').value.trim(); if (!text) return;
-  $('msgInput').value = ''; say('user', text);
+  $('msgInput').value = ''; await say('user', text);
   const wait = addMsg('bot', t('think'));
   try {
     const full = await streamJson('/api/chat', { messages: history.slice(-12) }, (txt) => { wait.textContent = txt; chat.scrollTop = chat.scrollHeight; });   // Cloudflare TEXT_MODEL
-    botDone(wait, full);
+    await botDone(wait, full);
   }
   catch (err) { wait.remove(); fail(err.message); }
 });
