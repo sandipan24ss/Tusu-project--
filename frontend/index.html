@@ -682,8 +682,10 @@ async function handleVoiceText(heard) {
     try {
       full = await streamJson('/api/chat', { messages }, showText);
     } catch (fallbackError) {
-      throw new Error('Voice AI failed: ' + (error.message || 'unknown error') +
-        '. Text AI fallback failed: ' + (fallbackError.message || 'unknown error'));
+      const message = 'Voice AI failed: ' + (error.message || 'unknown error') +
+        '. Text AI fallback failed: ' + (fallbackError.message || 'unknown error');
+      answer.textContent = message;
+      throw new Error(message);
     }
   }
 
