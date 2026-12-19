@@ -19,7 +19,13 @@
   button,input,select{font:inherit;color:inherit}button{cursor:pointer}
   :focus-visible{outline:3px solid #f5a623;outline-offset:2px}
   svg{display:block}
-  .app{width:min(100%,560px);height:100dvh;height:100svh;margin:0 auto;padding:clamp(10px,2.8vw,20px) clamp(12px,3.5vw,20px) 0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8fbfc 0%,var(--bg) 100%)}
+  .app{position:relative;width:min(100%,560px);height:100dvh;height:100svh;margin:0 auto;padding:clamp(10px,2.8vw,20px) clamp(12px,3.5vw,20px) 0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8fbfc 0%,var(--bg) 100%)}
+  .voice-permission{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:22px;background:rgba(14,35,43,.56)}
+  .voice-permission[hidden]{display:none}
+  .voice-permission-card{width:min(100%,420px);padding:26px 22px;border-radius:24px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.2);text-align:center}
+  .voice-permission-card h2{margin:0 0 10px;font-size:22px;color:var(--ink)}
+  .voice-permission-card p{margin:0 0 18px;color:var(--muted)}
+  .voice-permission-card .btn{width:100%;margin-top:9px}
   .top{display:flex;align-items:center;gap:10px;flex:none;padding:0 2px 12px}
   .logo{width:36px;height:36px;border-radius:12px;background:var(--teal);color:#fff;display:grid;place-items:center}
   .logo svg{width:20px;height:20px}
@@ -108,6 +114,16 @@
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </header>
 
+  <section class="voice-permission" id="voicePermission" hidden role="dialog" aria-modal="true" aria-labelledby="voicePermissionTitle">
+    <div class="voice-permission-card">
+      <h2 id="voicePermissionTitle" data-i="voiceTitle">Let's set up voice</h2>
+      <p data-i="voiceExplain">Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.</p>
+      <button class="btn" id="enableVoiceButton" type="button" data-i="enableVoice">Enable microphone</button>
+      <button class="btn alt" id="textInsteadButton" type="button" data-i="textInstead">Continue with text</button>
+      <p class="err-line" id="voicePermissionError" role="alert"></p>
+    </div>
+  </section>
+
   <section class="voice-area" id="voiceArea" aria-label="Voice">
     <div class="mic-wrap"><button class="mic" id="micButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
     <div class="voice-text"><div class="vs"><span class="dot"></span><span id="vs"></span></div><p class="vc" id="vc"></p></div>
@@ -172,19 +188,19 @@ const T = {
     ph:'Type your message', hello:'Hi! Tap the mic and speak, type a message, or add a picture or document.', think:'Thinking…', work:'Working on it…', hear:'Listening to what you said…',
     desc:'Describe', expl:'Explain simply', readT:'Read text', readA:'Read aloud', pic:'How can I help you with this image?', docr:'Your document is ready. What would you like me to do with it?', doing:'Okay, I’m working on that now.', askImage:'Ask a question',
     home:'Home', hist:'History', newc:'New chat', out:'Sign out', none:'No saved chats yet.', authErr:'Could not sign you in. Check your email and password.',
-    mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
+    voiceTitle:'Let’s set up voice', voiceExplain:'Tusu is voice-first. Allow microphone access so you can speak naturally and hear replies. The microphone is active only while voice mode is on.', enableVoice:'Enable microphone', textInstead:'Continue with text', mic:'I can’t use the microphone. Please allow microphone access.', net:'I can’t reach the server. Please try again.', nokey:'Voice is not set up yet. Add the ElevenLabs key.' },
   bn: { welcome:'চালিয়ে যেতে সাইন ইন করুন', email:'ইমেইল', pass:'পাসওয়ার্ড', login:'লগ ইন', signup:'অ্যাকাউন্ট খুলুন',
     listening:'শুনছি', off:'মাইক বন্ধ', speak:'স্বাভাবিকভাবে কথা বলুন।', tap:'শুরু করতে মাইকে ট্যাপ করুন।', pause:'থামান', start:'শুরু',
     ph:'আপনার বার্তা লিখুন', hello:'হ্যালো! মাইকে ট্যাপ করে কথা বলুন, বার্তা লিখুন, অথবা ছবি বা ডকুমেন্ট যোগ করুন।', think:'ভাবছি…', work:'কাজ করছি…', hear:'আপনার কথা শুনছি…',
     desc:'বর্ণনা করুন', expl:'সহজ করে বোঝান', readT:'লেখা পড়ুন', readA:'জোরে পড়ুন', pic:'এই ছবিটি নিয়ে আমি আপনাকে কীভাবে সাহায্য করতে পারি?', docr:'আপনার ডকুমেন্ট প্রস্তুত। আমি এটি দিয়ে কী করব?', doing:'ঠিক আছে, আমি এখনই কাজটি করছি।', askImage:'প্রশ্ন করুন',
     home:'হোম', hist:'ইতিহাস', newc:'নতুন চ্যাট', out:'সাইন আউট', none:'এখনও কোনো চ্যাট সংরক্ষিত নেই।', authErr:'সাইন ইন করা যায়নি। ইমেইল ও পাসওয়ার্ড দেখুন।',
-    mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
+    voiceTitle:'ভয়েস চালু করি', voiceExplain:'Tusu মূলত ভয়েসে ব্যবহারের জন্য তৈরি। স্বাভাবিকভাবে কথা বলতে এবং উত্তর শুনতে মাইক্রোফোনের অনুমতি দিন। ভয়েস মোড চালু থাকলেই মাইক্রোফোন সক্রিয় থাকবে।', enableVoice:'মাইক্রোফোন চালু করুন', textInstead:'টেক্সট ব্যবহার করুন', mic:'মাইক্রোফোন ব্যবহার করতে পারছি না। অনুগ্রহ করে অনুমতি দিন।', net:'সার্ভারে পৌঁছাতে পারছি না। আবার চেষ্টা করুন।', nokey:'ভয়েস এখনও সেট আপ হয়নি। ElevenLabs কী যোগ করুন।' },
   hi: { welcome:'जारी रखने के लिए साइन इन करें', email:'ईमेल', pass:'पासवर्ड', login:'लॉग इन', signup:'खाता बनाएँ',
     listening:'सुन रहा हूँ', off:'माइक बंद है', speak:'बस सामान्य रूप से बोलिए।', tap:'शुरू करने के लिए माइक दबाएँ।', pause:'रोकें', start:'शुरू',
     ph:'अपना संदेश लिखें', hello:'नमस्ते! माइक दबाकर बोलिए, संदेश लिखिए, या कोई तस्वीर या दस्तावेज़ जोड़िए।', think:'सोच रहा हूँ…', work:'काम हो रहा है…', hear:'आपकी बात सुन रहा हूँ…',
     desc:'वर्णन करें', expl:'आसान भाषा में समझाएँ', readT:'लिखा हुआ पढ़ें', readA:'ज़ोर से पढ़ें', pic:'मैं इस तस्वीर के साथ आपकी कैसे मदद कर सकता हूँ?', docr:'आपका दस्तावेज़ तैयार है। मैं इसके साथ क्या करूँ?', doing:'ठीक है, मैं अभी यह काम कर रहा हूँ।', askImage:'सवाल पूछें',
     home:'होम', hist:'इतिहास', newc:'नई चैट', out:'साइन आउट', none:'अभी कोई चैट सहेजी नहीं गई है।', authErr:'साइन इन नहीं हो सका। ईमेल और पासवर्ड जाँचें।',
-    mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
+    voiceTitle:'वॉइस सेट करें', voiceExplain:'Tusu वॉइस-फर्स्ट है। बोलकर इस्तेमाल करने और जवाब सुनने के लिए माइक्रोफ़ोन की अनुमति दें। वॉइस मोड चालू रहने पर ही माइक्रोफ़ोन सक्रिय रहेगा।', enableVoice:'माइक्रोफ़ोन चालू करें', textInstead:'टेक्स्ट इस्तेमाल करें', mic:'मैं माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया अनुमति दें।', net:'सर्वर तक नहीं पहुँच पा रहा। फिर कोशिश करें।', nokey:'आवाज़ अभी सेट नहीं है। ElevenLabs कुंजी जोड़ें।' },
 };
 
 const MAX_TURNS_PER_CHAT = 50;
@@ -192,7 +208,7 @@ const $ = (id) => document.getElementById(id);
 const fb = initializeApp(CFG.FIREBASE);
 const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
 let user = null, chatId = null, chatTurnCount = 0, listening = false, busy = false, pendingImage = null, pendingImageOptions = null;
-let autoSpeak = localStorage.getItem('autoSpeak') === 'true';
+let autoSpeak = localStorage.getItem('autoSpeak') !== 'false';
 const history = [];
 let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
 const t = (k) => T[lang][k];
@@ -220,6 +236,8 @@ onAuthStateChanged(auth, async (u) => {
   $('auth').hidden = !!u; $('app').hidden = !u;
   if (u) {
     await restoreLatestChat();
+    if (localStorage.getItem('voicePermissionGranted') === 'true') setListening(true);
+    else if (localStorage.getItem('voicePermissionDismissed') !== 'true') $('voicePermission').hidden = false;
   } else {
     chatId = null; chatReady = null; history.length = 0;
     setListening(false);
@@ -627,9 +645,23 @@ function voiceUi() {
 }
 function setListening(on) {
   listening = on; $('app').classList.toggle('paused', !on); voiceUi();
-  if (on) startMic().catch(() => { fail(t('mic')); setListening(false); });
+  if (on) startMic().then(() => { localStorage.setItem('voicePermissionGranted', 'true'); $('voicePermission').hidden = true; watch(); }).catch(() => { fail(t('mic')); $('voicePermission').hidden = false; setListening(false); });
   else { stopSpeaking(); busy = false; if (rec) { discard = true; rec.stop(); } }
 }
+async function requestVoicePermission() {
+  $('voicePermissionError').textContent = '';
+  try {
+    await startMic();
+    localStorage.setItem('voicePermissionGranted', 'true');
+    localStorage.removeItem('voicePermissionDismissed');
+    listening = true; $('app').classList.remove('paused'); $('voicePermission').hidden = true; voiceUi(); watch();
+  } catch (_) {
+    $('voicePermissionError').textContent = t('mic');
+    listening = false; $('app').classList.add('paused'); voiceUi();
+  }
+}
+$('enableVoiceButton').onclick = requestVoicePermission;
+$('textInsteadButton').onclick = () => { localStorage.setItem('voicePermissionDismissed', 'true'); $('voicePermission').hidden = true; };
 $('micButton').onclick = $('pauseButton').onclick = () => setListening(!listening);
 
 /* ---------- pictures and documents ---------- */
