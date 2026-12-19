@@ -452,6 +452,7 @@ function showView(v) {
   const h = v === 'history';
   chat.hidden = h; $('hist').hidden = !h; $('composer').hidden = h;
   $('voiceArea').hidden = h;
+  if (h && listening) setListening(false);
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === (h ? 'history' : 'home')));
   if (h) loadHistory();
 }
