@@ -694,7 +694,6 @@ async function handleVoice(blob) {
     fail(e.message || 'Voice processing failed. Please try again.');
   } finally {
     busy = false;
-    if (listening && !browserSpeechActive) watch();
   }
 }
 function updateAutoSpeakToggle() {
