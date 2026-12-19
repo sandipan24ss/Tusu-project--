@@ -33,6 +33,7 @@ import requests
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from google.auth.transport import requests as g_requests
 from google.oauth2 import id_token
 
@@ -116,7 +117,7 @@ async def voice_transcribe(
     return {"text": text}
 
 
-class SpeakIn(__import__("pydantic").BaseModel):
+class SpeakIn(BaseModel):
     text: str
 
 
