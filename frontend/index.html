@@ -52,8 +52,8 @@
   .auth-form>div{width:100%}
   .auth-label{display:block;margin:2px 0 6px 2px;color:#435563;font-size:12px;font-weight:800}
   .auth-input-wrap{position:relative;width:min(80vw,460px);margin:0 auto}
-  .auth-label{width:min(80vw,460px);margin-left:auto;margin-right:auto}
-  .auth-input-wrap .field{display:block;width:100%;height:56px;padding:0 16px;border:1px solid #e3ecee;border-radius:15px;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(31,70,90,.045);font-size:15px;transition:border-color .18s,box-shadow .18s}
+  .auth-label{display:block;width:min(80vw,460px);margin:2px auto 6px;color:#435563;font-size:clamp(12px,1.5vw,14px);font-weight:800}
+  .auth-input-wrap .field{display:block;width:100%;height:clamp(48px,7vh,60px);padding:0 3vw;border:1px solid #e3ecee;border-radius:3.5vw;background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(31,70,90,.045);font-size:clamp(14px,3.8vw,16px);transition:border-color .18s,box-shadow .18s}
   .auth-input-wrap .field:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 4px rgba(18,165,148,.12)}
   .auth .btn{width:100%;min-height:54px;border:0;border-radius:15px;font-weight:800;background:linear-gradient(135deg,#12a594,#0b8f82);color:#fff;box-shadow:0 9px 20px rgba(18,165,148,.2);transition:transform .15s,box-shadow .15s}
   .auth .btn:active{transform:translateY(1px) scale(.99);box-shadow:0 4px 10px rgba(18,165,148,.16)}
@@ -107,8 +107,8 @@
   .row{display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:var(--card);box-shadow:var(--sh)}
   .sb{flex:none;width:40px;height:40px;border:0;border-radius:50%;display:grid;place-items:center}.sb svg{width:20px;height:20px}
   .coral{background:#ffe6df;color:#d9482b}.sky{background:#e0edff;color:#2563d4}
-  .row input{flex:1;min-width:0;height:44px;padding:0 8px;border:0;background:transparent;outline:none}
-  .send{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center}.send svg{width:20px;height:20px}
+  .row input{flex:1;min-width:0;width:100%;height:clamp(40px,5.5vh,52px);padding:0 2vw;border:0;background:transparent;outline:none}
+  .send{flex:none;width:clamp(40px,10vw,52px);height:clamp(40px,5.5vh,52px);border:0;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center}.send svg{width:20px;height:20px}
 
   .nav{flex:none;margin:0 0 max(8px,env(safe-area-inset-bottom));padding:6px;border:1px solid rgba(31,70,90,.06);border-radius:22px;background:rgba(255,255,255,.96);box-shadow:0 8px 26px rgba(31,70,90,.12);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;z-index:2}
   .nav button{min-width:0;min-height:54px;padding:5px 2px;border:0;border-radius:16px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600}
