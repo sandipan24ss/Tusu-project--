@@ -337,6 +337,8 @@ function fileBubble(kind, name, url) {
 }
 
 function newChat() {
+  pendingImage = null;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   chatId = null;
   chatReady = null;
   chatTurnCount = 0;
@@ -353,6 +355,8 @@ async function beginNewChat() {
 
 async function openChat(id) {
   if (!user) return;
+  pendingImage = null;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   chat.innerHTML = '';
   history.length = 0;
   chatId = id;
@@ -586,7 +590,7 @@ async function handleVoice(blob) {
     const heard = await transcribe(blob);                       // ElevenLabs Scribe
     wait.remove();
     if (!heard) { busy = false; return; }
-    if (pendingImage) { await runImageRequest(heard); return; }
+    if (pendingImage) { await runImageRequest(heard, heard, heard, true); return; }
     await say('user', heard);
     const w2 = addMsg('bot', t('think'));
     const my = ++token; let spoken = 0, chain = Promise.resolve();
@@ -652,13 +656,14 @@ async function runTask(file, label, prompt, mode) {
     if (mode === 'read' && !autoSpeak) await speak(r.reply);
   } catch (e) { wait.remove(); fail(e.message); }
 }
-async function runImageRequest(request, taskInstruction = request, spokenLabel = request) {
+async function runImageRequest(request, taskInstruction = request, spokenLabel = request, viaVoice = false) {
   const file = pendingImage;
   if (!file) return;
   pendingImage = null;
   if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
   await say('user', spokenLabel);
   const wait = addMsg('bot', t('doing'));
+  if (viaVoice && !autoSpeak) await speak(t('doing'));
   try {
     const readMode = /read|aloud|text|পড়|পড়|লिख|पढ़|पाठ/i.test(request + ' ' + taskInstruction);
     const prompt = `The user wants this task done with the attached image: "${taskInstruction}". Understand the request and complete it. If it asks a question, answer it. If it asks for visible text, transcribe it accurately. If it asks for a description, describe the image clearly for a person who cannot see it. Reply in the selected language (${lang}). Do not ask the user to choose from options again.`;
@@ -666,12 +671,14 @@ async function runImageRequest(request, taskInstruction = request, spokenLabel =
     fd.append('file', await shrink(file), file.name);
     fd.append('task', prompt); fd.append('mode', readMode ? 'read' : 'ask'); fd.append('lang', lang);
     const result = await api('/api/file', { method: 'POST', body: fd });
-    await botDone(wait, result.reply);
-    if (readMode && !autoSpeak) await speak(result.reply);
+    await botDone(wait, result.reply, !viaVoice || autoSpeak);
+    if ((readMode || viaVoice) && !autoSpeak) await speak(result.reply);
   } catch (e) { wait.remove(); fail(e.message); }
 }
 function picked(file) {
   if (!file) return;
+  if (pendingImageOptions) { pendingImageOptions.remove(); pendingImageOptions = null; }
+  pendingImage = null;
   const isImg = file.type.startsWith('image/'), kind = isImg ? 'image' : 'file';
   addMsg('user', fileBubble(kind, file.name, isImg ? URL.createObjectURL(file) : null));
   (async () => {
