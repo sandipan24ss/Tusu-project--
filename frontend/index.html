@@ -19,7 +19,7 @@
   button,input,select{font:inherit;color:inherit}button{cursor:pointer}
   :focus-visible{outline:3px solid #f5a623;outline-offset:2px}
   svg{display:block}
-  .app{width:min(100%,480px);height:100dvh;margin:0 auto;padding:14px 14px 0;display:flex;flex-direction:column}
+  .app{width:min(100%,560px);height:100dvh;height:100svh;margin:0 auto;padding:clamp(10px,2.8vw,20px) clamp(12px,3.5vw,20px) 0;display:flex;flex-direction:column;background:linear-gradient(180deg,#f8fbfc 0%,var(--bg) 100%)}
   .top{display:flex;align-items:center;gap:10px;flex:none;padding:0 2px 12px}
   .logo{width:36px;height:36px;border-radius:12px;background:var(--teal);color:#fff;display:grid;place-items:center}
   .logo svg{width:20px;height:20px}
@@ -33,7 +33,7 @@
   .btn.alt{background:var(--tint);color:var(--td)}.btn.ghost{background:var(--card);box-shadow:var(--sh)}
   .err-line{margin:0;color:#8a2a14;font-size:14px;min-height:20px}
 
-  .voice-area{flex:none;display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:24px;background:var(--card);box-shadow:var(--sh)}
+  .voice-area{flex:none;display:flex;align-items:center;gap:12px;padding:clamp(12px,3vw,18px);border:1px solid rgba(18,165,148,.12);border-radius:24px;background:var(--card);box-shadow:var(--sh)}
   .mic-wrap{position:relative;flex:none;width:76px;height:76px;display:grid;place-items:center;border-radius:50%;background:rgba(18,165,148,.14)}
   .mic-wrap::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--teal);animation:ring 3s ease-out infinite}
   .paused .mic-wrap{background:rgba(154,168,179,.18)}.paused .mic-wrap::after{animation:none;opacity:0}
@@ -46,7 +46,7 @@
   .vc{margin:2px 0 0;color:var(--muted);font-size:13px}
   .pause{flex:none;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:var(--tint);color:var(--td);font-weight:700;font-size:13px}
 
-  .chat,.hist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:16px 2px}
+  .chat,.hist{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:clamp(12px,3vw,20px) 2px;scrollbar-width:thin}
   .msg{max-width:86%;padding:12px 14px;border-radius:20px;font-size:15px;word-wrap:break-word;white-space:pre-wrap}
   .msg.bot{align-self:flex-start;background:var(--card);box-shadow:var(--sh);border-bottom-left-radius:6px}
   .msg.user{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:6px}
@@ -72,9 +72,12 @@
   .row input{flex:1;min-width:0;height:44px;padding:0 8px;border:0;background:transparent;outline:none}
   .send{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center}.send svg{width:20px;height:20px}
 
-  .nav{flex:none;margin:0 0 max(10px,env(safe-area-inset-bottom));padding:6px;border-radius:26px;background:var(--card);box-shadow:0 10px 30px rgba(31,70,90,.15);display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-  .nav button{min-height:52px;border:0;border-radius:20px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
-  .nav svg{width:22px;height:22px}.nav .on{background:var(--tint);color:var(--td);font-weight:700}
+  .nav{flex:none;margin:0 0 max(8px,env(safe-area-inset-bottom));padding:6px;border:1px solid rgba(31,70,90,.06);border-radius:22px;background:rgba(255,255,255,.96);box-shadow:0 8px 26px rgba(31,70,90,.12);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;z-index:2}
+  .nav button{min-width:0;min-height:54px;padding:5px 2px;border:0;border-radius:16px;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600}
+  .nav svg{width:21px;height:21px}.nav .on{background:var(--tint);color:var(--td);font-weight:800}
+  .hist{gap:10px}.history-head{padding:4px 2px 10px}.hitem{min-height:68px;display:flex;flex-direction:column;justify-content:center;gap:3px}.delete-chat{min-height:68px}
+  @media(max-width:380px){.app{padding-left:10px;padding-right:10px}.voice-area{gap:9px;padding:11px}.mic-wrap{width:62px;height:62px}.mic{width:48px;height:48px}.pause{padding:0 10px;font-size:12px}.msg{max-width:92%}.sb{width:36px;height:40px}.row{gap:4px}}
+  @media(min-width:700px){.app{height:min(100dvh,900px);margin:12px auto;border-radius:28px;box-shadow:0 14px 50px rgba(31,70,90,.12);overflow:hidden}.nav{margin-bottom:12px}}
   .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -104,7 +107,7 @@
     <select class="lang langSel" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option><option value="hi">हिन्दी</option></select>
   </header>
 
-  <section class="voice-area" aria-label="Voice">
+  <section class="voice-area" id="voiceArea" aria-label="Voice">
     <div class="mic-wrap"><button class="mic" id="micButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
     <div class="voice-text"><div class="vs"><span class="dot"></span><span id="vs"></span></div><p class="vc" id="vc"></p></div>
     <button class="pause" id="pauseButton"></button>
@@ -448,6 +451,8 @@ async function loadHistory() {
 function showView(v) {
   const h = v === 'history';
   chat.hidden = h; $('hist').hidden = !h; $('composer').hidden = h;
+  $('voiceArea').hidden = h;
+  if (h && listening) setListening(false);
   document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === (h ? 'history' : 'home')));
   if (h) loadHistory();
 }
