@@ -673,7 +673,7 @@ async function synth(text) {
     return await r.blob();
   } catch (_) { return null; }
 }
-let curAudio = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
+let curAudio = null, currentAudioUrl = null, token = 0, activeSpeechCancel = null, speechQueue = Promise.resolve(), speechGeneration = 0, pendingSpeechCount = 0;
 function removeSpeechControls() {
   document.querySelectorAll('.msg-speech-controls').forEach((node) => node.remove());
   document.querySelectorAll('.msg[data-speaking="true"]').forEach((node) => node.removeAttribute('data-speaking'));
@@ -709,8 +709,15 @@ function stopCurrentSpeech() {
       audio.pause();
       audio.currentTime = 0;
       audio.removeAttribute('src');
+      audio.srcObject = null;
       audio.load();
     } catch (_) {}
+  }
+  // Revoke the temporary TTS object URL immediately; Stop must discard the audio,
+  // not leave a playable media resource behind.
+  if (currentAudioUrl) {
+    try { URL.revokeObjectURL(currentAudioUrl); } catch (_) {}
+    currentAudioUrl = null;
   }
 
   if (activeSpeechCancel) {
@@ -759,9 +766,17 @@ function play(blob, text, speechToken) {
   return new Promise((done) => {
     const stillCurrent = () => speechToken === token;
     if (blob) {
-      const url = URL.createObjectURL(blob), a = (curAudio = new Audio(url));
+      const url = (currentAudioUrl = URL.createObjectURL(blob)), a = (curAudio = new Audio(url));
       let finished = false;
-      const finish = () => { if (finished) return; finished = true; if (activeSpeechCancel === finish) activeSpeechCancel = null; if (curAudio === a) curAudio = null; URL.revokeObjectURL(url); done(); };
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (activeSpeechCancel === finish) activeSpeechCancel = null;
+        if (curAudio === a) curAudio = null;
+        if (currentAudioUrl === url) currentAudioUrl = null;
+        try { URL.revokeObjectURL(url); } catch (_) {}
+        done();
+      };
       activeSpeechCancel = finish;
       const fallback = () => {
         if (finished || !stillCurrent()) { finish(); return; }
