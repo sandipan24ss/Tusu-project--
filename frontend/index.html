@@ -557,8 +557,21 @@ let curAudio = null, token = 0;
 function stopSpeaking() { token++; if (curAudio) { curAudio.pause(); curAudio = null; } speechSynthesis.cancel(); }
 function play(blob, text) {
   return new Promise((done) => {
-    if (blob) { const a = (curAudio = new Audio(URL.createObjectURL(blob))); a.onended = a.onerror = () => done(); a.play().catch(done); }
-    else if (text) { const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = () => done(); speechSynthesis.speak(u); }
+    if (blob) {
+      const url = URL.createObjectURL(blob), a = (curAudio = new Audio(url));
+      let finished = false;
+      const finish = () => { if (finished) return; finished = true; URL.revokeObjectURL(url); done(); };
+      const fallback = () => {
+        if (finished) return;
+        try { a.pause(); } catch (_) {}
+        if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+          const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = finish;
+          try { speechSynthesis.speak(u); } catch (_) { finish(); }
+        } else finish();
+      };
+      a.onended = finish; a.onerror = fallback; a.play().catch(fallback);
+    }
+    else if (text && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) { const u = new SpeechSynthesisUtterance(text); u.lang = VOICE[lang].bcp; u.onend = u.onerror = done; try { speechSynthesis.speak(u); } catch (_) { done(); } }
     else done();
   });
 }
@@ -574,6 +587,44 @@ async function speak(text) {
 
 /* ---------- microphone: listens, then sends when you stop talking ---------- */
 let stream, actx, analyser, levels, rec, chunks = [], recStart = 0, lastVoice = 0, discard = false;
+let speechRec = null, browserSpeechActive = false, browserSpeechDisabled = false;
+function startBrowserRecognition() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition || browserSpeechDisabled || !listening) return false;
+  if (!speechRec) {
+    speechRec = new Recognition();
+    speechRec.continuous = false;
+    speechRec.interimResults = false;
+    speechRec.maxAlternatives = 1;
+    speechRec.onresult = async (event) => {
+      const heard = (event.results?.[event.results.length - 1]?.[0]?.transcript || '').trim();
+      if (!heard || busy) return;
+      busy = true;
+      try { await handleVoiceText(heard); }
+      catch (e) { fail(e.message || 'Voice processing failed. Please try again.'); }
+      finally {
+        busy = false;
+        if (listening && browserSpeechActive) {
+          try { speechRec.start(); } catch (_) { browserSpeechActive = false; browserSpeechDisabled = true; watch(); }
+        }
+      }
+    };
+    speechRec.onerror = (event) => {
+      if (event.error === 'no-speech' || event.error === 'aborted') return;
+      browserSpeechActive = false;
+      browserSpeechDisabled = true;
+      if (listening) watch();
+    };
+    speechRec.onend = () => {
+      if (listening && !busy && browserSpeechActive) {
+        try { speechRec.start(); } catch (_) { browserSpeechActive = false; browserSpeechDisabled = true; watch(); }
+      }
+    };
+  }
+  speechRec.lang = VOICE[lang].bcp;
+  try { speechRec.start(); browserSpeechActive = true; return true; }
+  catch (_) { browserSpeechActive = false; return false; }
+}
 async function startMic() {
   if (!stream) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -582,11 +633,11 @@ async function startMic() {
     actx.createMediaStreamSource(stream).connect(analyser); levels = new Uint8Array(1024);
   }
   if (actx.state === 'suspended') await actx.resume();
-  watch();
+  if (!startBrowserRecognition()) watch();
 }
 function level() { analyser.getByteTimeDomainData(levels); let s = 0; for (const v of levels) { const x = (v - 128) / 128; s += x * x; } return Math.sqrt(s / levels.length); }
 function watch() {
-  if (!listening) return;
+  if (!listening || browserSpeechActive) return;
   if (!busy) {
     const now = performance.now();
     if (level() > 0.035) { lastVoice = now; if (!rec) begin(); }
@@ -605,28 +656,63 @@ function begin() {
   };
   rec.start(); recStart = performance.now();
 }
+async function handleVoiceText(heard) {
+  if (!heard) return;
+  if (pendingImage) {
+    await runImageRequest(heard, heard, heard, true);
+    return;
+  }
+
+  // Show the recognized words immediately, then request an answer.
+  await say('user', heard);
+  const answer = addMsg('bot', t('think'));
+  const messages = history.slice(-8);
+  let full = '';
+  let voiceError = null;
+  const showText = (txt) => { answer.textContent = txt || t('think'); };
+
+  // Prefer the short spoken-response model. If it fails, retry with the
+  // normal text model so a voice-model outage does not leave the screen blank.
+  try {
+    full = await streamJson('/api/voice-chat', { messages }, showText);
+    if (!full) throw new Error('The voice model returned an empty response.');
+  } catch (error) {
+    voiceError = error;
+    showText(t('think'));
+    try {
+      full = await streamJson('/api/chat', { messages }, showText);
+    } catch (fallbackError) {
+      const message = 'Voice AI failed: ' + (error.message || 'unknown error') +
+        '. Text AI fallback failed: ' + (fallbackError.message || 'unknown error');
+      answer.textContent = message;
+      throw new Error(message);
+    }
+  }
+
+  if (!full) {
+    throw new Error(voiceError
+      ? 'Both voice and text AI returned an empty response. Please try again.'
+      : 'Tusu received an empty reply. Please try again.');
+  }
+
+  await botDone(answer, full, false);
+  // Voice conversations always get a spoken answer; browser speech is the
+  // fallback inside speak() when ElevenLabs is unavailable or playback fails.
+  await speak(full);
+}
 async function handleVoice(blob) {
   const wait = addMsg('bot', t('hear'));
   try {
-    const heard = await transcribe(blob);                       // ElevenLabs Scribe
+    const heard = await transcribe(blob);
     wait.remove();
-    if (!heard) { busy = false; return; }
-    if (pendingImage) { await runImageRequest(heard, heard, heard, true); return; }
-    await say('user', heard);
-    const w2 = addMsg('bot', t('think'));
-    const my = ++token; let spoken = 0, chain = Promise.resolve();
-    const queue = (s) => { const p = synth(s); chain = chain.then(async () => { if (my === token) await play(await p, s); }); };
-    const full = await streamJson('/api/voice-chat', { messages: history.slice(-8) }, (txt) => {   // Cloudflare VOICE_MODEL
-      w2.textContent = txt;
-      const rest = txt.slice(spoken), re = /[.!?।]+\s/g; let m, end = 0;
-      while ((m = re.exec(rest))) end = m.index + m[0].length;
-      if (end) { queue(rest.slice(0, end).trim()); spoken += end; }   // ElevenLabs speaks each finished sentence
-    });
-    await botDone(w2, full, false);
-    if (full.slice(spoken).trim()) queue(full.slice(spoken).trim());
-    await chain;
-  } catch (e) { wait.remove(); fail(e.message); }
-  setTimeout(() => (busy = false), 300);
+    if (!heard) throw new Error('I could not recognize any speech. Please try speaking a little closer to the microphone.');
+    await handleVoiceText(heard);
+  } catch (e) {
+    wait.remove();
+    fail(e.message || 'Voice processing failed. Please try again.');
+  } finally {
+    busy = false;
+  }
 }
 function updateAutoSpeakToggle() {
   const button = $('autoSpeakToggle');
@@ -648,8 +734,8 @@ function voiceUi() {
 }
 function setListening(on) {
   listening = on; $('app').classList.toggle('paused', !on); voiceUi();
-  if (on) startMic().then(() => { localStorage.setItem('voicePermissionGranted', 'true'); $('voicePermission').hidden = true; watch(); }).catch(() => { fail(t('mic')); $('voicePermission').hidden = false; setListening(false); });
-  else { stopSpeaking(); busy = false; if (rec) { discard = true; rec.stop(); } }
+  if (on) startMic().then(() => { localStorage.setItem('voicePermissionGranted', 'true'); $('voicePermission').hidden = true; }).catch(() => { fail(t('mic')); $('voicePermission').hidden = false; setListening(false); });
+  else { stopSpeaking(); busy = false; browserSpeechActive = false; if (speechRec) { try { speechRec.stop(); } catch (_) {} } if (rec) { discard = true; rec.stop(); } }
 }
 async function requestVoicePermission() {
   $('voicePermissionError').textContent = '';
@@ -657,7 +743,7 @@ async function requestVoicePermission() {
     await startMic();
     localStorage.setItem('voicePermissionGranted', 'true');
     localStorage.removeItem('voicePermissionDismissed');
-    listening = true; $('app').classList.remove('paused'); $('voicePermission').hidden = true; voiceUi(); watch();
+    listening = true; $('app').classList.remove('paused'); $('voicePermission').hidden = true; voiceUi();
   } catch (_) {
     $('voicePermissionError').textContent = t('mic');
     listening = false; $('app').classList.add('paused'); voiceUi();
