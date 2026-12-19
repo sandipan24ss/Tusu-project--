@@ -40,6 +40,7 @@ load_dotenv()
 
 import chat_ai  # noqa: E402
 import file_ai  # noqa: E402
+import voice_ai  # noqa: E402
 
 logger = logging.getLogger("tusu.auth")
 PROJECT = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
@@ -50,6 +51,7 @@ _certs = g_requests.Request(session=cachecontrol.CacheControl(requests.Session()
 async def lifespan(app: FastAPI):
     yield
     await chat_ai.client.aclose()
+    await voice_ai.client.aclose()
 
 
 app = FastAPI(title="Tusu AI API", version="1.0.0", lifespan=lifespan)
@@ -96,6 +98,33 @@ async def chat(body: chat_ai.ChatIn, user=Depends(current_user)):
 @app.post("/api/voice-chat")
 async def voice_chat(body: chat_ai.ChatIn, user=Depends(current_user)):
     return await chat_ai.voice_reply(body)
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(
+    file: UploadFile = File(...),
+    lang: str = Form("en"),
+    user=Depends(current_user),
+):
+    audio = await file.read()
+    try:
+        text = await voice_ai.transcribe_audio(
+            audio, file.filename or "speech.webm", file.content_type or "application/octet-stream", lang
+        )
+    finally:
+        await file.close()
+    return {"text": text}
+
+
+class SpeakIn(__import__("pydantic").BaseModel):
+    text: str
+
+
+@app.post("/api/voice/speak")
+async def voice_speak(body: SpeakIn, user=Depends(current_user)):
+    from fastapi.responses import Response
+    audio = await voice_ai.synthesize_text(body.text)
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/file")
