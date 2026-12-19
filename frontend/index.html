@@ -662,25 +662,41 @@ async function handleVoiceText(heard) {
     await runImageRequest(heard, heard, heard, true);
     return;
   }
+
+  // Show the recognized words immediately, then request an answer.
   await say('user', heard);
-  const w2 = addMsg('bot', t('think'));
-  const my = ++token; let spoken = 0, chain = Promise.resolve();
-  const queue = (sentence) => {
-    const audio = synth(sentence);
-    chain = chain.then(async () => {
-      if (my === token) await play(await audio, sentence);
-    });
-  };
-  const full = await streamJson('/api/voice-chat', { messages: history.slice(-8) }, (txt) => {
-    w2.textContent = txt;
-    const rest = txt.slice(spoken), re = /[.!?।]+\\s/g; let match, end = 0;
-    while ((match = re.exec(rest))) end = match.index + match[0].length;
-    if (end) { queue(rest.slice(0, end).trim()); spoken += end; }
-  });
-  if (!full) throw new Error('Tusu received an empty reply from the voice AI. Please try again.');
-  await botDone(w2, full, false);
-  if (full.slice(spoken).trim()) queue(full.slice(spoken).trim());
-  await chain;
+  const answer = addMsg('bot', t('think'));
+  const messages = history.slice(-8);
+  let full = '';
+  let voiceError = null;
+  const showText = (txt) => { answer.textContent = txt || t('think'); };
+
+  // Prefer the short spoken-response model. If it fails, retry with the
+  // normal text model so a voice-model outage does not leave the screen blank.
+  try {
+    full = await streamJson('/api/voice-chat', { messages }, showText);
+    if (!full) throw new Error('The voice model returned an empty response.');
+  } catch (error) {
+    voiceError = error;
+    showText(t('think'));
+    try {
+      full = await streamJson('/api/chat', { messages }, showText);
+    } catch (fallbackError) {
+      throw new Error('Voice AI failed: ' + (error.message || 'unknown error') +
+        '. Text AI fallback failed: ' + (fallbackError.message || 'unknown error'));
+    }
+  }
+
+  if (!full) {
+    throw new Error(voiceError
+      ? 'Both voice and text AI returned an empty response. Please try again.'
+      : 'Tusu received an empty reply. Please try again.');
+  }
+
+  await botDone(answer, full, false);
+  // Voice conversations always get a spoken answer; browser speech is the
+  // fallback inside speak() when ElevenLabs is unavailable or playback fails.
+  await speak(full);
 }
 async function handleVoice(blob) {
   const wait = addMsg('bot', t('hear'));
