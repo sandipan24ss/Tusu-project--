@@ -7,9 +7,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700;800&family=Noto+Sans+Bengali:wght@400;700&family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
 <!--
   FIREBASE RULES (paste in the Firebase console so people only see their own data)
-  Firestore:  match /users/{uid}/{document=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
-  Storage:    match /users/{uid}/{allPaths=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
-  Enable Email/Password under Authentication, and create a Firestore database and a Storage bucket.
+  Realtime Database: { "rules": { "users": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" } } } }
+  Storage: match /users/{uid}/{allPaths=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
+  Enable Email/Password under Authentication, create a Realtime Database, and create a Storage bucket.
 -->
 <style>
   :root{--bg:#f2f7f8;--card:#fff;--ink:#16232f;--muted:#5b6b78;--teal:#12a594;--td:#0b7f72;--tint:#dff5f1;--sh:0 6px 20px rgba(31,70,90,.09)}
@@ -130,7 +130,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, collection, doc, addDoc, setDoc, getDocs, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getDatabase, ref as dbRef, get, set, update, push, query, orderByChild, limitToLast, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 /* ================= YOUR SETTINGS ================= */
@@ -141,6 +141,7 @@ const CFG = {
   FIREBASE: {
     apiKey: 'AIzaSyAoiyOwBi0z2OSshP_GqBGDhjWnu8NxBFo',
     authDomain: 'infodustbin-1ba6c.firebaseapp.com',
+    databaseURL: 'https://infodustbin-1ba6c-default-rtdb.asia-southeast1.firebasedatabase.app',
     projectId: 'infodustbin-1ba6c',
     storageBucket: 'infodustbin-1ba6c.firebasestorage.app',
     messagingSenderId: '739532315039',
@@ -180,7 +181,7 @@ const T = {
 
 const $ = (id) => document.getElementById(id);
 const fb = initializeApp(CFG.FIREBASE);
-const auth = getAuth(fb), db = getFirestore(fb), storage = getStorage(fb);
+const auth = getAuth(fb), db = getDatabase(fb), storage = getStorage(fb);
 let user = null, chatId = null, listening = false, busy = false;
 const history = [];
 let lang = localStorage.getItem('lang'); if (!T[lang]) lang = 'en';
@@ -223,14 +224,16 @@ const remember = (role, text) => history.push({ role, content: String(text).slic
 
 async function ensureChat(title) {
   if (chatId) return;
-  const d = await addDoc(collection(db, 'users', user.uid, 'chats'), { title: String(title).slice(0, 40), lang, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  chatId = d.id;
+  const chatRef = push(dbRef(db, `users/${user.uid}/chats`));
+  chatId = chatRef.key;
+  await set(chatRef, { title: String(title).slice(0, 40), lang, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 async function save(m) {                     // never blocks the chat if Firebase is not ready
   try {
     await ensureChat(m.text || m.name || 'Chat');
-    await addDoc(collection(db, 'users', user.uid, 'chats', chatId, 'messages'), { ...m, createdAt: serverTimestamp() });
-    await setDoc(doc(db, 'users', user.uid, 'chats', chatId), { updatedAt: serverTimestamp() }, { merge: true });
+    const messagesRef = dbRef(db, `users/${user.uid}/chats/${chatId}/messages`);
+    await set(push(messagesRef), { ...m, createdAt: serverTimestamp() });
+    await update(dbRef(db, `users/${user.uid}/chats/${chatId}`), { updatedAt: serverTimestamp() });
   } catch (e) { console.warn('Could not save:', e); }
 }
 function say(role, text) { const el = addMsg(role, text); remember(role === 'user' ? 'user' : 'assistant', text); save({ role, kind: 'text', text }); return el; }
@@ -252,9 +255,9 @@ function newChat() { chatId = null; history.length = 0; chat.innerHTML = ''; add
 
 async function openChat(id) {
   chat.innerHTML = ''; history.length = 0; chatId = id;
-  const snap = await getDocs(query(collection(db, 'users', user.uid, 'chats', id, 'messages'), orderBy('createdAt', 'asc')));
-  snap.forEach((d) => {
-    const m = d.data();
+  const snap = await get(dbRef(db, `users/${user.uid}/chats/${id}/messages`));
+  const messages = snap.exists() ? Object.values(snap.val()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
+  messages.forEach((m) => {
     if (m.kind === 'image' || m.kind === 'file') addMsg('user', fileBubble(m.kind, m.name, m.url));
     else { addMsg(m.role === 'user' ? 'user' : 'bot', m.text); remember(m.role === 'user' ? 'user' : 'assistant', m.text); }
   });
@@ -264,13 +267,14 @@ async function openChat(id) {
 async function loadHistory() {
   const box = $('hist'); box.innerHTML = '';
   try {
-    const snap = await getDocs(query(collection(db, 'users', user.uid, 'chats'), orderBy('updatedAt', 'desc')));
-    if (snap.empty) { box.innerHTML = '<p class="empty"></p>'; box.firstChild.textContent = t('none'); return; }
-    snap.forEach((d) => {
-      const c = d.data(), b = document.createElement('button'); b.className = 'hitem';
+    const snap = await get(query(dbRef(db, `users/${user.uid}/chats`), orderByChild('updatedAt'), limitToLast(50)));
+    if (!snap.exists()) { box.innerHTML = '<p class="empty"></p>'; box.firstChild.textContent = t('none'); return; }
+    const chats = Object.entries(snap.val()).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+    chats.forEach(([id, c]) => {
+      const b = document.createElement('button'); b.className = 'hitem';
       const h = document.createElement('b'); h.textContent = c.title || 'Chat';
-      const s = document.createElement('small'); s.textContent = c.updatedAt ? c.updatedAt.toDate().toLocaleString(lang) : '';
-      b.append(h, s); b.onclick = () => openChat(d.id); box.appendChild(b);
+      const s = document.createElement('small'); s.textContent = c.updatedAt ? new Date(c.updatedAt).toLocaleString(lang) : '';
+      b.append(h, s); b.onclick = () => openChat(id); box.appendChild(b);
     });
   } catch (e) { box.innerHTML = '<p class="empty"></p>'; box.firstChild.textContent = t('none'); }
 }

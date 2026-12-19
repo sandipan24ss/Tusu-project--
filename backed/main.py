@@ -23,6 +23,7 @@ Optional authentication and browser settings:
   ALLOWED_ORIGINS=https://your-frontend.example
 """
 import os
+import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -39,7 +40,8 @@ load_dotenv()
 import chat_ai  # noqa: E402
 import file_ai  # noqa: E402
 
-PROJECT = os.environ.get("FIREBASE_PROJECT_ID", "")
+logger = logging.getLogger("tusu.auth")
+PROJECT = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
 _certs = g_requests.Request(session=cachecontrol.CacheControl(requests.Session()))
 
 
@@ -65,8 +67,10 @@ def current_user(authorization: Optional[str] = Header(None)):
         raise HTTPException(401, "Please sign in.")
     try:
         return id_token.verify_firebase_token(authorization[7:], _certs, audience=PROJECT)
-    except Exception:
-        raise HTTPException(401, "Your session has expired. Please sign in again.")
+    except Exception as exc:
+        # Never log the bearer token. Keep only the exception type for diagnosis.
+        logger.warning("Firebase ID token verification failed: %s", type(exc).__name__)
+        raise HTTPException(401, "Sign-in verification failed. Please sign in again.")
 
 
 @app.get("/")
