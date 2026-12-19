@@ -16,6 +16,7 @@ Built-in model defaults (no model env vars required):
   TEXT_MODEL=@cf/openai/gpt-oss-120b
   VOICE_MODEL=@cf/zai-org/glm-4.7-flash
   VISION_MODEL=@cf/meta/llama-3.2-11b-vision-instruct
+  VISION_FALLBACK_MODELS=@cf/qwen/qwen3.8-27b,@cf/meta/llama-4-scout-17b-16e-instruct (optional; these are the default fallbacks)
   DOC_MODEL=@cf/openai/gpt-oss-120b
 
 Optional authentication and browser settings:
