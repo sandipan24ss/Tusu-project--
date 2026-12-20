@@ -1325,7 +1325,9 @@ function picked(file) {
       await writeMessage(ownerUid, id, { role: 'user', kind, name: file.name, url: await getDownloadURL(r) });
     } catch (e) {
       console.error('Could not upload or save file:', e);
-      fail(`The file could not be saved. (${e.code || e.message || 'Upload error'})`);
+      // Image analysis can succeed without retaining the image in chat history.
+      // Keep the save warning for other file types, but don't show it for images.
+      if (!isImg) fail(`The file could not be saved. (${e.code || e.message || 'Upload error'})`);
     }
   })();
 
