@@ -2,83 +2,106 @@
 
 **Technology should adapt to people, not people struggle with technology.**
 
-Tusu AI is a voice-first accessibility assistant that makes digital information and everyday visual or written content easier to understand. It is designed especially for blind and low-vision people, and for people who find reading difficult.
-
-Instead of making users depend on typing, navigating complex screens, or understanding technical language, Tusu lets them interact through voice and receive clear spoken explanations. Text, camera/gallery images, and documents are also supported.
+Tusu AI is a voice-first, multimodal assistant designed to make visual and written information easier to access and understand, particularly for blind and low-vision people and people who find reading difficult. Users can speak, type, provide an image, or upload a supported document, then receive a clear response that can also be spoken aloud.
 
 ## The problem
 
-Important information is often locked inside images, documents, small text, and complicated digital interfaces. For someone with low vision or reading difficulties, even an ordinary task—understanding a notice, reading a document, or interpreting an image—can become a barrier.
+Everyday information is often presented visually or buried in documents: notices, forms, screenshots, labels, and other written content. This can create barriers for people who cannot easily read small text, interpret an image, or navigate a typing-heavy interface.
 
-Many AI products are built mainly around typed conversations. Tusu focuses on making assistance accessible through voice, simple language, and multiple ways to provide information.
+Many AI assistants are designed mainly around typed chat. Tusu brings voice, image understanding, document assistance, and multilingual responses into one workflow. It is an assistive information tool, not a replacement for a dedicated screen reader or other specialist accessibility technology.
 
 ## What Tusu does
 
-- **Voice-first interaction:** Speak naturally instead of typing every request. The interface shows voice activity states such as listening, recording, processing, responding, and speaking.
-- **Image understanding:** Provide an image from the camera or gallery and ask Tusu to describe or explain its contents.
-- **Document assistance:** Upload supported documents and ask for a summary, explanation, or a simpler version. Text can also be returned for reading aloud.
-- **Spoken responses:** Responses can be played aloud. Users can stop playback, and speech controls are designed to cancel current and queued speech.
-- **Multilingual assistance:** Supports English, Bengali, and Hindi response and voice flows.
-- **Chat and history:** Sign in, continue conversations, and revisit saved chats.
-- **Accessible alternatives:** Voice is central, while text interaction and visible responses remain available.
+- **Voice-first interaction:** Speak instead of typing every request. The interface communicates listening, processing, response, and speaking states.
+- **Image understanding:** Use a camera image or choose an image from the gallery, then ask for a description or explanation.
+- **Document assistance:** Upload PDF, TXT, or DOCX files to extract text, read it aloud, or ask for a simpler explanation.
+- **Spoken responses:** Listen to answers and stop playback. Speech controls are intended to cancel active and queued speech.
+- **Multilingual assistance:** English, Bengali, and Hindi are supported in the voice and response flows.
+- **Conversation history:** Sign in, continue conversations, and revisit saved chats.
+- **Flexible interaction:** Voice is central, while typing and visible text responses remain available.
 
-## Demo
+## Try the prototype
 
-The project includes a browser-based frontend in `frontend/index.html` and a deployed backend API at [https://tusu-project-gamma.vercel.app](https://tusu-project-gamma.vercel.app). The API root reports service status; it is not the frontend demo page. Use the frontend deployment URL configured for your hackathon submission when recording or sharing the interactive demo.
+- **[Open the frontend preview](https://tusu-project-frontend-git-docs-atlas-r-60c0cf-sandipanr823-8558.vercel.app)**
+- **[Backend API status](https://tusu-project-gamma.vercel.app/health)** · The API is not the user-facing frontend.
+
+The frontend link above is a Vercel preview deployment. Confirm that the public prototype URL included in the final hackathon submission is accessible to judges.
 
 ### Suggested demo flow
 
-1. Ask Tusu a question by voice and let it respond aloud.
-2. Provide an image and ask for a clear description.
-3. Upload a PDF or other supported document and ask for its main points in simple language.
-4. Switch the response language to Bengali or Hindi and ask a short question.
-5. Show that spoken output can be stopped.
+1. Ask Tusu a question by voice and show the listening and response states.
+2. Provide an image and ask Tusu to describe it.
+3. Upload a PDF, TXT, or DOCX file and request a plain-language explanation.
+4. switch to Bengali or Hindi and ask a short question.
+5. Play a spoken response and demonstrate the Stop control.
 
-## How it is built
+## AI and technical approach
+
+Tusu uses different model configurations for different tasks instead of sending every request through one model.
+
+| Task | Technology / default model | What it does |
+|---|---|---|
+| Typed chat | Cloudflare Workers AI · `@cf/openai/gpt-oss-120b` | Streams conversational responses |
+| Spoken-chat response | Cloudflare Workers AI · `@cf/zai-org/glm-4.7-flash` | Generates shorter responses for speech |
+| Image understanding | Cloudflare Workers AI · `@cf/meta/llama-3.2-11b-vision-instruct` | Interprets image input |
+| Vision fallback | `@cf/qwen/qwen3.8-27b`, then `@cf/meta/llama-4-scout-17b-16e-instruct` | Tries alternate vision models if the primary model fails or returns an unusable answer |
+| Document conversion | Cloudflare Workers AI `/tomarkdown` | Extracts document content before explanation |
+| Document explanation | Cloudflare Workers AI · `@cf/openai/gpt-oss-120b` | Answers questions about extracted text |
+| Speech-to-text and text-to-speech | ElevenLabs | Handles server-side speech recognition and generated audio |
+| Browser speech fallback | Web Speech APIs | Provides browser-based speech support where available |
+
+Model identifiers can be overridden through environment variables. The vision fallback chain does not fix invalid Cloudflare credentials or missing account permissions.
+
+### System architecture
 
 | Layer | Technology | Responsibility |
 |---|---|---|
-| Frontend | HTML, CSS, JavaScript | Responsive interface, voice interaction, uploads, chat and playback controls |
+| Frontend | HTML, CSS, JavaScript | Responsive interface, voice interaction, image/document uploads, chat, and playback controls |
 | Authentication | Firebase Authentication | Email/password sign-in and account creation |
 | Data | Firebase Realtime Database | User chat and conversation history |
 | File storage | Firebase Storage | Uploaded user files |
-| Backend API | Python, FastAPI | API routes, request handling and optional Firebase token verification |
-| AI inference | Cloudflare Workers AI | Text chat, spoken-chat responses, image understanding and document explanations |
+| Backend API | Python, FastAPI | API routes, request handling, and optional Firebase ID-token verification |
+| AI inference | Cloudflare Workers AI | Chat, voice-chat responses, image understanding, and document explanations |
 | Speech services | ElevenLabs | Speech-to-text and text-to-speech |
 | Browser voice | Web Speech APIs | Browser speech recognition and speech synthesis fallback where supported |
 
-### AI model routing
+## Research and evidence
 
-Tusu uses task-specific model configuration rather than treating every request as the same task:
+The following sources establish the wider accessibility problem and relevant standards. They are not evidence that Tusu has been clinically evaluated or that it has produced measured improvements.
 
-- Typed chat uses the configured text model.
-- Voice chat uses a separate model configured for concise spoken replies.
-- Image requests use a vision model with a configurable fallback chain.
-- Document explanations use a document/text model after text extraction.
+- **World Health Organization:** At least 2.2 billion people have near or distance vision impairment worldwide; at least 1 billion cases could have been prevented or are yet to be addressed. [WHO — Blindness and vision impairment](https://www.who.int/news-room/fact-sheets/detail/Blindness-and-visual-impairment)
+- **WebAIM Screen Reader User Survey #10 (2024):** The survey received 1,539 valid responses and reports recurring barriers involving CAPTCHA, interactive controls, unclear links and buttons, keyboard accessibility, and images without suitable descriptions. It is a self-selected survey, not a representative sample of every screen-reader user. [WebAIM — Screen Reader User Survey #10](https://webaim.org/projects/screenreadersurvey10/)
+- **W3C WCAG 2.2:** The guidelines organize accessibility around content being perceivable, operable, understandable, and robust, including text alternatives for non-text content and compatibility with assistive technologies. [W3C — WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 
-The default model identifiers are configured in the backend code and can be overridden with environment variables. Vision fallback is attempted when a configured vision model fails or returns an unusable response. Invalid account credentials or permissions are not fixed by switching models.
+### How the research connects to the product
 
-## Project structure
+| Identified need | Related Tusu capability |
+|---|---|
+| Access information without relying only on typing | Voice interaction and visible text responses |
+| Understand visual information | Image description and image-question flow |
+| Access written material more easily | Document text extraction, reading, and explanation |
+| Receive spoken information in a preferred language | English, Bengali, and Hindi flows |
+| Control spoken output | Playback controls, including Stop |
 
-```text
-.
-├── frontend/
-│   └── index.html
-└── backed/
-    ├── main.py
-    ├── chat_ai.py
-    ├── file_ai.py
-    ├── voice_ai.py
-    └── requirements.txt
-```
+### Demonstrable product evidence
 
-The backend folder is named `backed` in the current repository.
+The prototype can be used to demonstrate the corresponding flows: voice interaction, image understanding, document assistance, Bengali/Hindi responses, and stopping spoken output. These are demonstrations of product functionality, not a formal accessibility audit, controlled user study, or proof of improved outcomes. Do not present them as such.
+
+## Responsible use and limitations
+
+- Image descriptions and document explanations depend on the quality and content of the supplied input. Important details should be confirmed.
+- AI can make mistakes. Tusu should not be the sole source for safety-critical decisions.
+- Microphone access requires browser permission. Voice recognition and playback can vary by browser and device.
+- Document extraction depends on the supported file format and conversion service. The current frontend accepts PDF, TXT, and DOCX files.
+- An internet connection and correctly configured Firebase, Cloudflare, and (for ElevenLabs speech endpoints) ElevenLabs services are required for the corresponding cloud features.
+- The backend only enforces Firebase ID-token verification when `FIREBASE_PROJECT_ID` is configured. Configure it for deployments that require signed-in API access.
+- Configure `ALLOWED_ORIGINS` to the intended frontend origin(s) in production. The backend code otherwise defaults to allowing all origins.
 
 ## Run locally
 
 ### 1. Backend
 
-Use Python 3.10+ (or a compatible Python version supported by the listed dependencies).
+Use Python 3.10+ (or a compatible Python version supported by the dependencies).
 
 ```bash
 cd backed
@@ -97,10 +120,10 @@ Create a `.env` file in the `backed` directory:
 CF_ACCOUNT_ID=your_cloudflare_account_id
 CF_API_TOKEN=your_cloudflare_workers_ai_token
 
-# Recommended when Firebase sign-in should be required by the API
+# Set to enforce Firebase ID-token verification on the API
 FIREBASE_PROJECT_ID=your_firebase_project_id
 
-# Set this to the origin serving your frontend in production
+# Set to the origin serving your frontend
 ALLOWED_ORIGINS=http://localhost:5500
 
 # Required for ElevenLabs speech endpoints
@@ -110,6 +133,14 @@ ELEVENLABS_API_KEY=your_elevenlabs_api_key
 ELEVENLABS_VOICE_ID=JBFqnCBsd6RMkjVDRZzb
 ELEVENLABS_STT_MODEL_ID=scribe_v2
 ELEVENLABS_TTS_MODEL_ID=eleven_flash_v2_5
+
+# Optional model overrides
+TEXT_MODEL=@cf/openai/gpt-oss-120b
+VOICE_MODEL=@cf/zai-org/glm-4.7-flash
+VISION_MODEL=@cf/meta/llama-3.2-11b-vision-instruct
+DOC_MODEL=@cf/openai/gpt-oss-120b
+# Optional comma-separated vision fallback models
+VISION_FALLBACK_MODELS=@cf/qwen/qwen3.8-27b,@cf/meta/llama-4-scout-17b-16e-instruct
 ```
 
 Start the API:
@@ -122,7 +153,7 @@ The API provides a health endpoint at `/health` and interactive API documentatio
 
 ### 2. Frontend
 
-Serve the `frontend` directory using a local web server (rather than opening the HTML file directly). The frontend's Firebase client configuration and API base URL are defined near the top of its JavaScript module in `frontend/index.html`. Update the API base URL when using a different backend deployment.
+Serve the `frontend` directory using a local web server rather than opening the HTML file directly. The Firebase client configuration and API base URL are defined near the top of `frontend/index.html`. Update the API base URL when using a different backend deployment.
 
 ### 3. Firebase setup
 
@@ -132,7 +163,7 @@ Configure a Firebase project with:
 2. **Realtime Database:** Create a database and apply user-scoped rules.
 3. **Storage:** Create a Storage bucket and apply user-scoped access rules.
 4. **Frontend configuration:** Confirm the Firebase web-app configuration in `frontend/index.html` matches your project.
-5. **Backend verification:** Set `FIREBASE_PROJECT_ID` to the same project ID so the API verifies Firebase ID tokens.
+5. **Backend verification:** Set `FIREBASE_PROJECT_ID` to the same project ID when the API should verify Firebase ID tokens.
 
 Example Realtime Database rules for user-owned data (including chats):
 
@@ -158,70 +189,31 @@ Example Firebase Storage rule for user-owned files:
 
 ```text
 match /users/{uid}/{allPaths=**} {
-  allow read, write: if request.auth != null && request.auth.uid == $uid;
+  allow read, write: if request.auth != null && request.auth.uid == uid;
 }
 ```
 
-Review and adapt Firebase rules to the exact paths used by your deployment before publishing.
+These are examples; review and adapt the rules to the exact paths used by your Firebase deployment before publishing.
 
-## Environment variables
+## Project structure
 
-| Variable | Required | Purpose |
-|---|---|---|
-| `CF_ACCOUNT_ID` | Yes | Cloudflare account used for Workers AI |
-| `CF_API_TOKEN` | Yes | Server-side Cloudflare API token with Workers AI permission |
-| `FIREBASE_PROJECT_ID` | Recommended | Enables Firebase ID-token verification on the API |
-| `ALLOWED_ORIGINS` | Production | Comma-separated allowed frontend origins for CORS |
-| `ELEVENLABS_API_KEY` | For ElevenLabs voice endpoints | Server-side speech service credential |
-| `ELEVENLABS_VOICE_ID` | No | Text-to-speech voice selection |
-| `ELEVENLABS_STT_MODEL_ID` | No | Speech-to-text model selection |
-| `ELEVENLABS_TTS_MODEL_ID` | No | Text-to-speech model selection |
-| `TEXT_MODEL`, `VOICE_MODEL`, `VISION_MODEL`, `DOC_MODEL` | No | Override task-specific Cloudflare model defaults |
-| `VISION_FALLBACK_MODELS` | No | Comma-separated vision fallback model identifiers |
+```text
+.
+├── frontend/
+│   └── index.html
+└── backed/
+    ├── main.py
+    ├── chat_ai.py
+    ├── file_ai.py
+    ├── voice_ai.py
+    └── requirements.txt
+```
 
-Keep Cloudflare and ElevenLabs credentials in server-side environment variables. Do not commit API tokens or private keys.
+The backend directory is named `backed` in this repository.
 
-## Responsible use and limitations
+## ATLAS Hackathon context
 
-- Image descriptions and document explanations depend on the quality and content of the supplied input. Users should confirm important details.
-- AI can make mistakes. Tusu should not be treated as a replacement for professional advice or as the sole source for safety-critical decisions.
-- Microphone access requires browser permission. Voice recognition and playback behavior can vary by browser and device.
-- Supported document formats and extraction quality depend on the file and the document-conversion service.
-- An internet connection and correctly configured Firebase, Cloudflare, and (for ElevenLabs voice endpoints) ElevenLabs services are needed for the corresponding cloud features.
-
-## Research and evidence
-
-Tusu is built around an accessibility problem documented by public health and accessibility research. The sources below provide context for the problem; they are not claims that Tusu itself has been clinically evaluated or that its impact has been measured.
-
-### Research supporting the problem
-
-- **Vision impairment affects a large global population.** The World Health Organization reports that at least 2.2 billion people have near or distance vision impairment worldwide, and that at least 1 billion cases could have been prevented or are yet to be addressed. This highlights why access to information should not depend only on visual presentation. [WHO — Blindness and vision impairment](https://www.who.int/news-room/fact-sheets/detail/Blindness-and-visual-impairment)
-- **Screen-reader users still encounter accessibility barriers.** WebAIM's 2024 Screen Reader User Survey received 1,539 valid responses. Respondents identified barriers including CAPTCHA, interactive controls that do not behave as expected, unclear links or buttons, missing keyboard accessibility, and images without appropriate descriptions. The survey is self-selected and should not be treated as representative of every screen-reader user. [WebAIM — Screen Reader User Survey #10](https://webaim.org/projects/screenreadersurvey10/)
-- **Accessibility requires more than one interaction method.** W3C's Web Content Accessibility Guidelines (WCAG) 2.2 organize accessibility around content being perceivable, operable, understandable, and robust. They include guidance on text alternatives for non-text content and compatibility across devices and assistive technologies. [W3C — WCAG 2.2](https://www.w3.org/TR/WCAG22/)
-
-### How the research connects to Tusu
-
-| User-facing need | Tusu capability described in this project |
-|---|---|
-| Get information without relying only on typing | Voice-first interaction with visible text alternatives |
-| Understand visual information | Image description and image-question flow |
-| Access written material more easily | Document upload, text extraction, and simpler explanations |
-| Hear information in a preferred language | English, Bengali, and Hindi voice/response flows |
-| Control spoken output | Playback controls, including Stop |
-
-These are product capabilities, not measured outcomes. Tusu does not claim to replace dedicated screen readers, professional accessibility tools, or human assistance.
-
-### Product evidence
-
-The following parts of the working product can be shown during the demo as direct evidence of the implemented experience:
-
-1. **Voice interaction:** Start a conversation by speaking and show the listening/processing/response states.
-2. **Image understanding:** Provide an image and ask Tusu to describe its contents.
-3. **Document assistance:** Upload a supported document and request a plain-language explanation.
-4. **Multilingual interaction:** Switch to Bengali or Hindi and ask a short question.
-5. **Playback control:** Play a spoken response and use Stop to interrupt it.
-
-The demo demonstrates the corresponding product flows. It should not be presented as a formal accessibility audit, a user study, or proof of improved outcomes for people with disabilities.
+Tusu existed before the ATLAS Hackathon. This README does not claim that the entire project was created from scratch during the challenge. The accompanying **AI & Development Log** should clearly distinguish the pre-challenge baseline from the work completed during the challenge, with dated changes and the AI tools/models used. The final submission also requires its project PDF and a 60–90-second pitch video; this README does not replace those submission materials.
 
 ## Why Tusu matters
 
