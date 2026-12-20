@@ -22,7 +22,7 @@ Many AI assistants are designed mainly around typed chat. Tusu brings voice, ima
 
 ## Try the prototype
 
-- **[Open the frontend preview](https://tusu-project-frontend-git-docs-atlas-r-60c0cf-sandipanr823-8558.vercel.app)**
+- **[Open the frontend preview](https://tusu-project-frontend-two.vercel.app/)**
 - **[Backend API status](https://tusu-project-gamma.vercel.app/health)** · The API is not the user-facing frontend.
 
 The frontend link above is a Vercel preview deployment. Confirm that the public prototype URL included in the final hackathon submission is accessible to judges.
