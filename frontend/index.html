@@ -1053,10 +1053,15 @@ async function startMic() {
     actx.createMediaStreamSource(stream).connect(analyser); levels = new Uint8Array(1024);
   }
   if (actx.state === 'suspended') await actx.resume();
-  if (hasBrowserRecognition) {
+  // Android Chrome/WebView can expose SpeechRecognition while its
+  // recognition service silently fails to start. Prefer the recorder +
+  // ElevenLabs transcription path on Android instead of waiting forever.
+  const useBrowserRecognition = hasBrowserRecognition && !/Android/i.test(navigator.userAgent);
+  if (useBrowserRecognition) {
     recognitionMode = true;
     startBrowserRecognition();
   } else if (!watching) {
+    recognitionMode = false;
     watching = true;
     watch();
   }
