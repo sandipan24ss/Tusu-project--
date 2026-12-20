@@ -24,9 +24,7 @@ Many AI products are built mainly around typed conversations. Tusu focuses on ma
 
 ## Demo
 
-**Live application:** [Open Tusu AI](https://tusu-project-gamma.vercel.app)
-
-The link above is the configured API deployment. The frontend is in `frontend/index.html`; use the deployed frontend URL configured for your submission/demo.
+The project includes a browser-based frontend in `frontend/index.html` and a deployed backend API at [https://tusu-project-gamma.vercel.app](https://tusu-project-gamma.vercel.app). The API root reports service status; it is not the frontend demo page. Use the frontend deployment URL configured for your hackathon submission when recording or sharing the interactive demo.
 
 ### Suggested demo flow
 
@@ -160,7 +158,7 @@ Example Firebase Storage rule for user-owned files:
 
 ```text
 match /users/{uid}/{allPaths=**} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
+  allow read, write: if request.auth != null && request.auth.uid == $uid;
 }
 ```
 
