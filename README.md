@@ -189,6 +189,40 @@ Keep Cloudflare and ElevenLabs credentials in server-side environment variables.
 - Supported document formats and extraction quality depend on the file and the document-conversion service.
 - An internet connection and correctly configured Firebase, Cloudflare, and (for ElevenLabs voice endpoints) ElevenLabs services are needed for the corresponding cloud features.
 
+## Research and evidence
+
+Tusu is built around an accessibility problem documented by public health and accessibility research. The sources below provide context for the problem; they are not claims that Tusu itself has been clinically evaluated or that its impact has been measured.
+
+### Research supporting the problem
+
+- **Vision impairment affects a large global population.** The World Health Organization reports that at least 2.2 billion people have near or distance vision impairment worldwide, and that at least 1 billion cases could have been prevented or are yet to be addressed. This highlights why access to information should not depend only on visual presentation. [WHO — Blindness and vision impairment](https://www.who.int/news-room/fact-sheets/detail/Blindness-and-visual-impairment)
+- **Screen-reader users still encounter accessibility barriers.** WebAIM's 2024 Screen Reader User Survey received 1,539 valid responses. Respondents identified barriers including CAPTCHA, interactive controls that do not behave as expected, unclear links or buttons, missing keyboard accessibility, and images without appropriate descriptions. The survey is self-selected and should not be treated as representative of every screen-reader user. [WebAIM — Screen Reader User Survey #10](https://webaim.org/projects/screenreadersurvey10/)
+- **Accessibility requires more than one interaction method.** W3C's Web Content Accessibility Guidelines (WCAG) 2.2 organize accessibility around content being perceivable, operable, understandable, and robust. They include guidance on text alternatives for non-text content and compatibility across devices and assistive technologies. [W3C — WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
+### How the research connects to Tusu
+
+| User-facing need | Tusu capability described in this project |
+|---|---|
+| Get information without relying only on typing | Voice-first interaction with visible text alternatives |
+| Understand visual information | Image description and image-question flow |
+| Access written material more easily | Document upload, text extraction, and simpler explanations |
+| Hear information in a preferred language | English, Bengali, and Hindi voice/response flows |
+| Control spoken output | Playback controls, including Stop |
+
+These are product capabilities, not measured outcomes. Tusu does not claim to replace dedicated screen readers, professional accessibility tools, or human assistance.
+
+### Product evidence
+
+The following parts of the working product can be shown during the demo as direct evidence of the implemented experience:
+
+1. **Voice interaction:** Start a conversation by speaking and show the listening/processing/response states.
+2. **Image understanding:** Provide an image and ask Tusu to describe its contents.
+3. **Document assistance:** Upload a supported document and request a plain-language explanation.
+4. **Multilingual interaction:** Switch to Bengali or Hindi and ask a short question.
+5. **Playback control:** Play a spoken response and use Stop to interrupt it.
+
+The demo demonstrates the corresponding product flows. It should not be presented as a formal accessibility audit, a user study, or proof of improved outcomes for people with disabilities.
+
 ## Why Tusu matters
 
 Accessibility should not be an extra step that users have to figure out. Tusu aims to make digital information easier to access through natural voice interaction, clear explanations, and flexible input methods.
