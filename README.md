@@ -32,7 +32,7 @@ The frontend link above is a Vercel preview deployment. Confirm that the public 
 1. Ask Tusu a question by voice and show the listening and response states.
 2. Provide an image and ask Tusu to describe it.
 3. Upload a PDF, TXT, or DOCX file and request a plain-language explanation.
-4. switch to Bengali or Hindi and ask a short question.
+4. Switch to Bengali or Hindi and ask a short question.
 5. Play a spoken response and demonstrate the Stop control.
 
 ## AI and technical approach
@@ -189,7 +189,7 @@ Example Firebase Storage rule for user-owned files:
 
 ```text
 match /users/{uid}/{allPaths=**} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
+  allow read, write: if request.auth != null && request.auth.uid == $uid;
 }
 ```
 
