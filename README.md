@@ -181,10 +181,6 @@ Review and adapt Firebase rules to the exact paths used by your deployment befor
 
 Keep Cloudflare and ElevenLabs credentials in server-side environment variables. Do not commit API tokens or private keys.
 
-## Verification
-
-The developer has manually checked the working application flows and confirms that the implemented features work in the current demo environment. This is a statement of hands-on manual verification—not a claim that an automated test suite, independent audit, or every possible device/browser combination has been run.
-
 ## Responsible use and limitations
 
 - Image descriptions and document explanations depend on the quality and content of the supplied input. Users should confirm important details.
